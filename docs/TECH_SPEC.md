@@ -632,7 +632,15 @@ Any other type, a bad envelope or a size over the limit closes the connection. T
 
 ### 9.2 Signaling (Phoenix 1.8)
 
-Home-network version (S8.2, 2026-11-30): the PC and the phone both join topic `pc:<pc_id>`, and the server forwards each event to the other member. The signed connect params, `device:` topics and pair checks below return with S9.2–S9.4.
+Home-network version (S8.2, 2026-11-30): the server runs on the PC (`server/`, `0.0.0.0:4000`, plain WS on the LAN). Socket connect param `role` is `pc` or `phone`. Both join topic `pc:<pc_id>`, where `pc_id` is 128 random bits in unpadded base64url (22 characters); at most one PC and one phone join. Events, each with exactly these keys, forwarded to the other member only:
+
+| Event | Payload |
+| --- | --- |
+| `session:request` | `{ session_id }` |
+| `sdp:offer`, `sdp:answer` | `{ session_id, sdp }`, `sdp` 1 byte to 16 KB |
+| `ice` | `{ session_id, candidate, sdp_mid, sdp_m_line_index }`; `candidate` ≤ 1 KB, `sdp_mid` ≤ 64 bytes, index 0–63, all three `null` for end of candidates |
+
+`session_id` matches `[A-Za-z0-9_-]{8,64}`. Anything else gets an error reply (`unknown_event`, `bad_shape`, `bad_session_id`, `bad_sdp`, `sdp_too_large`, `bad_ice`) and is not forwarded; a bad role or `pc_id` refuses the connection or join (`bad_pc_id`, `role_taken`). WebSocket frames are capped at 64 KB. The signed connect params, `device:` topics and pair checks below return with S9.2–S9.4.
 
 - Socket connect params: `{ device_id, ts, sig }` where `sig` signs `"voiceup-auth|" + device_id + "|" + ts` with the device key; `ts` within ±60 s and each `(device_id, ts)` accepted once.
 - Each device joins topic `device:<device_id>`. Events: `session:request`, `sdp:offer`, `sdp:answer`, `ice`, `turn:credentials`, `pair:confirm`.

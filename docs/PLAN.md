@@ -149,6 +149,8 @@ These rules go into `CLAUDE.md` verbatim; they are what keeps AI-written code ma
 
 Streaming a desktop to a phone is the most dangerous thing this project does; these rules apply to every v1.2 story.
 
+**Deferred on 2026-11-30 (Antonio):** while v1.2 is for Antonio's own use on his home network, only "View-only by construction" and "Monorepo, shared protocol" apply. The rest return with the deferred stories (see Milestones) before anyone else uses it or it leaves the home network.
+
 - **Threat model before code.** S9.1 is written and reviewed before any streaming code exists.
 - **View-only by construction.** The PC contains no code path that injects mouse or keyboard input from the phone. The data channel accepts exactly two phone→PC message types (voice clip, cancel), each schema-validated; anything else closes the connection. A voice clip still becomes a Claude command after the send gate, so the threat model treats phone voice as command execution, not as viewing.
 - **The server is untrusted.** Peers sign their WebRTC DTLS fingerprints with their paired device keys and verify each other's, so even a compromised server cannot man-in-the-middle the stream.
@@ -204,12 +206,12 @@ Nine milestones, built strictly in order. M3 is the first build worth using, M5 
 | M4 | Installer, onboarding, Claude in Chrome | E6 | A clean Windows VM goes from `.exe` to a working voice session with Chrome |
 | M5 | **Hardening and friends release: v1.0** | E7 | Two friends finish setup without your help |
 | — | *v1.2 was planned after v1.0 ships; started early on 2026-11-09, see above* | | |
-| M6 | Connection backbone | E8, E9; S11.1, S11.2 | A paired phone on mobile data and the PC exchange authenticated messages |
-| M7 | Remote view | E10; S12.1; S11.3, S11.6, S11.7 | The phone on mobile data watches the desktop live, view-only |
-| — | **Gate** | — | Security review against the threat model |
-| M8 | **Remote voice: v1.2** | E12 except S12.1; S11.4, S11.5 | A command spoken on the phone runs in Claude through the send gate |
+| M6 | Connection backbone | S8.1, S8.2; S11.1 | The phone app and the PC exchange signaling messages on the home network |
+| M7 | **Remote voice** | S10.2 (data channel only); E12; S11.4, S11.5 | A command spoken on the phone runs in Claude through the send gate |
+| M8 | Remote view | S10.1, S10.2 (video), S10.3–S10.5; S11.3, S11.6 | The phone watches the desktop live, view-only |
+| — | *Deferred on 2026-11-30, see below* | S8.3–S8.5, E9 except S9.1, S11.2, S11.7; the security-review gate | Before anyone but Antonio uses it, or it leaves the home network |
 
-Each milestone ends with a working, committed app. E2 is built inside M3 because its spike needs a running terminal (M1). M2 runs in this order, because the recorder streams to the worker: S4.1 → S4.2 → S3.1–S3.6 → S4.3–S4.5. In v1.2, E11 is split: S11.1 and S11.2 belong to M6, because M6 needs a paired phone; S11.3, S11.6 and S11.7 belong to M7; S11.4 and S11.5 belong to M8. S9.1 runs first in M6, because S8.2 needs its key algorithm, and S12.1 runs before S11.7, whose version check needs the protocol.
+Each milestone ends with a working, committed app. E2 is built inside M3 because its spike needs a running terminal (M1). M2 runs in this order, because the recorder streams to the worker: S4.1 → S4.2 → S3.1–S3.6 → S4.3–S4.5. On 2026-11-30 Antonio reordered v1.2 for his own use first: driving Claude from the phone at home ("continue development from my bed"), on the same network as the PC. Voice comes before view, because voice needs only the WebRTC data channel, so S10.2 is built in two steps: the data channel in M7, video in M8. Everything that only matters for other people or other networks waits: the relay (S8.3), hosting and abuse limits (S8.4, S8.5), device keys, pairing, signed sessions, consent and revocation (S9.2–S9.6), the pairing screen (S11.2), distribution (S11.7) and the security-review gate. Until those return, the phone app is set up once with the PC's address. They come back, with the security baseline below, before anyone but Antonio uses it or it leaves the home network. S9.1 (threat model) is written and stays the reference for that.
 
 ## Epics and stories
 
@@ -542,16 +544,17 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 *Goal: a small, cheap server that introduces PC and phone and relays encrypted packets when networks block a direct path; it never sees content.*
 
-**[ ] S8.1 Server spike (Spike, ≤ 3 h).** As the developer, I want real numbers before committing to infrastructure.
+**[x] S8.1 Server spike (Spike, ≤ 3 h).** As the developer, I want real numbers before committing to infrastructure.
 
-- AC: Phoenix + coturn on a small EU VPS; a browser test page connects a PC and a phone on mobile data.
-- AC: decision note records how often connections went direct vs relayed, relayed bandwidth per 720p stream, chosen VPS size, region and monthly cost, and the relay choice: coturn (most deployed) or eturnal (Erlang, memory-safe, same short-lived credential scheme).
+- AC: Phoenix on the PC behind a free Cloudflare quick tunnel, with Google's public STUN servers and no relay; a browser test page connects a PC and a phone. Since 2026-11-30 the phone is on the same network as the PC; mobile data waits with the relay (S8.3). Antonio chose on 2026-11-17 to spend nothing: the paid VPS and domain wait until a relay is needed, and then the first choice is Oracle Cloud Always Free (EU region) with a free DuckDNS name.
+- AC: decision note records how often connections went direct vs needed a relay (failed without one), the bitrate of a 720p/15 fps stream (what a relay would carry), the host and monthly cost (target €0), and the relay choice: coturn (most deployed) or eturnal (Erlang, memory-safe, same short-lived credential scheme). Since 2026-11-30 the relay choice moves to S8.3, with the relay itself. Done: `docs/decisions/S8.1-server.md`.
 
-**[ ] S8.2 Signaling service.** As the developer, I want PC and phone to find each other securely.
+**[ ] S8.2 Signaling service.** As the developer, I want PC and phone to find each other.
 
-- AC: Elixir/Phoenix app; devices connect over WSS to a Channel and authenticate by signing a server challenge with their device key.
-- AC: only offer, answer, ICE candidate and session-request messages, each schema-validated; messages are routed only between paired devices and never stored.
-- AC: ExUnit tests for auth, routing and rejection of unpaired devices.
+- AC: Elixir/Phoenix app in `server/`, run on the PC and reachable on the home network; the PC and the phone join a Channel named by the PC's ID, which the phone app stores once.
+- AC: only offer, answer, ICE candidate and session-request messages, each schema-validated; messages are routed only between the two devices in that Channel and never stored.
+- AC: ExUnit tests for routing and rejection of malformed messages.
+- Deferred on 2026-11-30: devices authenticate over WSS by signing a server challenge with their device key, and routing is limited to paired devices. Both return with S9.2–S9.4.
 
 **[ ] S8.3 Relay (TURN).** As a user on mobile data, I want the connection to work even behind carrier NAT.
 
@@ -612,7 +615,7 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 **[ ] S10.2 Peer connection.** As a user, I want the stream to connect and recover by itself.
 
-- AC: `RTCPeerConnection` in the hidden remote window: video send-only, one data channel; ICE servers from S8.3.
+- AC: `RTCPeerConnection` in the hidden remote window: video send-only, one data channel; ICE servers from S8.3. Built in two steps since 2026-11-30: the data channel alone in M7 (Google's public STUN, no relay), video in M8.
 - AC: ICE restart on network change; reconnects within 10 s after a Wi-Fi to mobile-data switch.
 
 **[ ] S10.3 Quality settings.** As a user, I want it watchable on mobile data.

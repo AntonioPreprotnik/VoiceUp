@@ -73,6 +73,7 @@ Monorepo: `desktop/` and `docs/` in v1.0; `protocol/`, `server/`, `android/` arr
 - The app never reads, copies or transmits Claude credentials. Login happens only inside Claude Code's own flow.
 
 ### Remote access (v1.2, non-negotiable; full list in PLAN.md)
+Deferred by Antonio on 2026-11-30 while v1.2 is for his own use on his home network: only "view-only by construction" and the shared protocol apply until the deferred stories return (PLAN.md, Milestones).
 - Threat model (S9.1) before any streaming code. View-only by construction: no code path injects mouse or keyboard input from the phone. Phone voice still drives Claude through the send gate, so a stolen paired phone is remote command execution; protection against it is parked in `docs/ideas.md` until the phone companion works.
 - The server is untrusted: peers verify each other's signed DTLS fingerprints. Keys live in `safeStorage` / Android Keystore only.
 

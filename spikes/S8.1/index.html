@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S8.1 spike</title>
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 16px; background: #111; color: #eee; }
+  button, input, select { font: inherit; padding: 8px 12px; margin: 4px 4px 4px 0; }
+  video { width: 100%; max-height: 60vh; background: #000; margin-top: 8px; }
+  pre { white-space: pre-wrap; background: #222; padding: 8px; font-size: 13px; }
+  .big { font-size: 20px; font-weight: 600; }
+</style>
+</head>
+<body>
+<p class="big" id="status">Pick a role.</p>
+<div>
+  Room <input id="room" size="8">
+  Network <select id="net">
+    <option value="">(say what this device is on)</option>
+    <option>wifi</option><option>mobile-data</option><option>ethernet</option>
+  </select>
+  Carrier <input id="carrier" size="10" placeholder="e.g. A1">
+</div>
+<div>
+  <button id="pcBtn">PC: share screen</button>
+  <button id="phoneBtn">Phone: watch</button>
+  <button id="natBtn">NAT check only</button>
+</div>
+<video id="video" autoplay playsinline muted></video>
+<pre id="log"></pre>
+
+<script type="module">
+import { Socket } from "/phoenix.mjs";
+
+const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+const CONNECT_TIMEOUT_MS = 20000;
+const MEASURE_S = 30;
+
+const $ = (id) => document.getElementById(id);
+const log = (m) => { $("log").textContent = `${new Date().toLocaleTimeString()} ${m}\n` + $("log").textContent; };
+const status = (m) => { $("status").textContent = m; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const params = new URLSearchParams(location.search);
+$("room").value = params.get("room") || Math.random().toString(36).slice(2, 8);
+
+let channel, pc, role, attempt = 0, stream, timer;
+
+function joinRoom() {
+  const socket = new Socket("/socket");
+  socket.connect();
+  channel = socket.channel(`room:${$("room").value}`);
+  channel.on("signal", onSignal);
+  return new Promise((ok, fail) => channel.join().receive("ok", ok).receive("error", fail));
+}
+
+function report(fields) {
+  const r = {
+    role, attempt, room: $("room").value,
+    network: $("net").value || "unspecified",
+    carrier: $("carrier").value || undefined,
+    connectionType: navigator.connection?.type, effectiveType: navigator.connection?.effectiveType,
+    ua: navigator.userAgent.includes("Android") ? "android" : "desktop",
+    ...fields,
+  };
+  channel.push("report", r);
+  log("report " + JSON.stringify(r));
+}
+
+function newPeer() {
+  pc?.close();
+  pc = new RTCPeerConnection({ iceServers: ICE });
+  pc.onicecandidate = (e) => e.candidate && channel.push("signal", { kind: "ice", candidate: e.candidate.toJSON(), attempt });
+  pc.onconnectionstatechange = () => {
+    log(`connection ${pc.connectionState}`);
+    if (pc.connectionState === "connected") onConnected();
+    if (pc.connectionState === "failed") { clearTimeout(timer); status("FAILED (would need the relay)"); report({ outcome: "failed", reason: "ice-failed" }); }
+  };
+  pc.ontrack = (e) => { $("video").srcObject = e.streams[0]; };
+  timer = setTimeout(() => {
+    if (pc.connectionState !== "connected") { status("FAILED: no connection in 20 s (would need the relay)"); report({ outcome: "failed", reason: "timeout", state: pc.connectionState }); }
+  }, CONNECT_TIMEOUT_MS);
+}
+
+async function startAttempt() {
+  attempt += 1;
+  status(`Attempt ${attempt}: connecting…`);
+  newPeer();
+  for (const t of stream.getTracks()) {
+    const sender = pc.addTrack(t, stream);
+    const p = sender.getParameters();
+    p.encodings = [{ maxFramerate: 15 }];
+    await sender.setParameters(p).catch((e) => log("setParameters " + e));
+  }
+  await pc.setLocalDescription(await pc.createOffer());
+  channel.push("signal", { kind: "offer", sdp: pc.localDescription.toJSON(), attempt });
+}
+
+async function onSignal(msg) {
+  if (msg.kind === "hello" && role === "pc") { await startAttempt(); return; }
+  if (msg.kind === "offer" && role === "phone") {
+    attempt = msg.attempt;
+    status(`Attempt ${attempt}: connecting…`);
+    newPeer();
+    await pc.setRemoteDescription(msg.sdp);
+    await pc.setLocalDescription(await pc.createAnswer());
+    channel.push("signal", { kind: "answer", sdp: pc.localDescription.toJSON(), attempt });
+    return;
+  }
+  if (msg.kind === "answer" && role === "pc") { await pc.setRemoteDescription(msg.sdp); return; }
+  if (msg.kind === "ice" && pc && msg.attempt === attempt) {
+    await pc.addIceCandidate(msg.candidate).catch((e) => log("addIceCandidate " + e));
+  }
+}
+
+function family(addr) { return !addr ? "?" : addr.includes(":") ? "ipv6" : addr.endsWith(".local") ? "mdns" : "ipv4"; }
+
+async function selectedPair() {
+  const stats = await pc.getStats();
+  let pair;
+  stats.forEach((s) => { if (s.type === "transport" && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId); });
+  if (!pair) stats.forEach((s) => { if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded") pair = s; });
+  const l = pair && stats.get(pair.localCandidateId), r = pair && stats.get(pair.remoteCandidateId);
+  return {
+    localType: l?.candidateType, remoteType: r?.candidateType, protocol: l?.protocol,
+    localFamily: family(l?.address), remoteFamily: family(r?.address), rttMs: pair?.currentRoundTripTime * 1000,
+  };
+}
+
+function videoTotals(stats) {
+  let bytes = 0, fps, w, h;
+  stats.forEach((s) => {
+    if (s.kind !== "video") return;
+    if (s.type === "outbound-rtp") { bytes += s.bytesSent; fps = s.framesPerSecond; w = s.frameWidth; h = s.frameHeight; }
+    if (s.type === "inbound-rtp") { bytes += s.bytesReceived; fps = s.framesPerSecond; w = s.frameWidth; h = s.frameHeight; }
+  });
+  return { bytes, fps, w, h };
+}
+
+async function onConnected() {
+  clearTimeout(timer);
+  const pair = await selectedPair();
+  const direct = pair.localType !== "relay" && pair.remoteType !== "relay";
+  status(`Attempt ${attempt}: CONNECTED ${direct ? "direct" : "relayed"} (${pair.localType} ↔ ${pair.remoteType}). Measuring ${MEASURE_S} s…`);
+  const a = videoTotals(await pc.getStats());
+  await sleep(MEASURE_S * 1000);
+  if (pc.connectionState !== "connected") return;
+  const b = videoTotals(await pc.getStats());
+  const kbps = Math.round(((b.bytes - a.bytes) * 8) / MEASURE_S / 1000);
+  report({ outcome: direct ? "direct" : "relayed", ...pair, kbps, fps: b.fps, width: b.w, height: b.h, seconds: MEASURE_S });
+  status(`Attempt ${attempt}: ${direct ? "direct" : "relayed"}, ${kbps} kbit/s at ${b.w}×${b.h} ${b.fps ?? "?"} fps. Done.`);
+}
+
+async function natCheck() {
+  const probe = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] });
+  probe.createDataChannel("probe");
+  const srflx = [];
+  probe.onicecandidate = (e) => { if (e.candidate?.type === "srflx") srflx.push(e.candidate); };
+  await probe.setLocalDescription(await probe.createOffer());
+  await sleep(4000);
+  probe.close();
+  const byIp = {};
+  for (const c of srflx) (byIp[c.address] ??= new Set()).add(c.port);
+  const families = [...new Set(srflx.map((c) => family(c.address)))];
+  const ipv4Ports = Object.entries(byIp).filter(([ip]) => !ip.includes(":")).map(([, ports]) => ports.size);
+  const mapping = ipv4Ports.length === 0 ? "no-ipv4-srflx" : ipv4Ports.some((n) => n > 1) ? "symmetric (likely)" : srflx.length > 1 ? "endpoint-independent (likely)" : "unknown (one srflx)";
+  return { srflxCount: srflx.length, srflxFamilies: families, ipv4Mapping: mapping };
+}
+
+async function begin(r) {
+  role = r;
+  for (const b of ["pcBtn", "phoneBtn", "natBtn"]) $(b).disabled = true;
+  history.replaceState(null, "", `?room=${$("room").value}`);
+  await joinRoom();
+  const nat = await natCheck();
+  log("NAT " + JSON.stringify(nat));
+  if (r === "nat") { report({ outcome: "nat-only", ...nat }); status("NAT check sent."); return; }
+  report({ outcome: "nat", ...nat });
+  if (r === "pc") {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { max: 15 } }, audio: false });
+    $("video").srcObject = stream;
+    status(`Sharing. Open ${location.origin}/?room=${$("room").value} on the phone and press "Phone: watch".`);
+  } else {
+    status("Waiting for the PC…");
+    channel.push("signal", { kind: "hello" });
+    const again = document.createElement("button");
+    again.textContent = "New attempt";
+    again.onclick = () => channel.push("signal", { kind: "hello" });
+    $("phoneBtn").after(again);
+  }
+}
+
+$("pcBtn").onclick = () => begin("pc").catch((e) => { status("Error: " + e); log(e.stack); });
+$("phoneBtn").onclick = () => begin("phone").catch((e) => { status("Error: " + e); log(e.stack); });
+$("natBtn").onclick = () => begin("nat").catch((e) => { status("Error: " + e); log(e.stack); });
+</script>
+</body>
+</html>

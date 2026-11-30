@@ -611,6 +611,8 @@ The safety-critical logic (reducer, gate, cleaner) is pure and gets near-complet
 
 The server only routes signed signaling between paired devices and hands out short-lived relay credentials; all content flows end to end over WebRTC, and both apps verify each other's keys so the server never has to be trusted.
 
+**Until the deferred stories return (PLAN.md, Milestones, 2026-11-30):** v1.2 runs for Antonio on his home network. The Phoenix app runs on the PC, there is no relay, and keys, pairing and session signatures (§9.2 auth, §9.3, §9.4, §9.5) are not built. §9.1 applies in full.
+
 ### 9.1 Data-channel protocol (`protocol/`)
 
 One reliable, ordered data channel named `voiceup`. JSON control messages carry an envelope `{ v: 1, type, id, ts }`; audio travels as binary chunks between two control messages.
@@ -629,6 +631,8 @@ One reliable, ordered data channel named `voiceup`. JSON control messages carry 
 Any other type, a bad envelope or a size over the limit closes the connection. The PC has no handler for anything that could move the mouse or type. A voice clip still becomes a Claude command after the send gate, so the threat model (S9.1) treats a stolen paired phone as remote command execution limited by Claude's permission mode.
 
 ### 9.2 Signaling (Phoenix 1.8)
+
+Home-network version (S8.2, 2026-11-30): the PC and the phone both join topic `pc:<pc_id>`, and the server forwards each event to the other member. The signed connect params, `device:` topics and pair checks below return with S9.2–S9.4.
 
 - Socket connect params: `{ device_id, ts, sig }` where `sig` signs `"voiceup-auth|" + device_id + "|" + ts` with the device key; `ts` within ±60 s and each `(device_id, ts)` accepted once.
 - Each device joins topic `device:<device_id>`. Events: `session:request`, `sdp:offer`, `sdp:answer`, `ice`, `turn:credentials`, `pair:confirm`.

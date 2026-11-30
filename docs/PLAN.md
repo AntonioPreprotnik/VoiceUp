@@ -613,11 +613,12 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 - AC: Electron `setDisplayMediaRequestHandler` + `desktopCapturer` feeding `getDisplayMedia` in a hidden sandboxed window; measure CPU and bitrate at 1080p/720p and 15/30 fps; check multi-monitor behavior.
 
-**[ ] S10.2 Peer connection.** As a user, I want the stream to connect and recover by itself.
+**[x] S10.2 Peer connection.** As a user, I want the stream to connect and recover by itself.
 
 - AC: `RTCPeerConnection` in the hidden remote window: video send-only, one data channel; ICE servers from S8.3. Built in two steps since 2026-11-30: the data channel alone in M7 (Google's public STUN, no relay), video in M8.
 - AC: ICE restart on network change; reconnects within 10 s after a Wi-Fi to mobile-data switch. On the home network (since 2026-11-30): within 10 s after the phone's Wi-Fi drops and comes back.
 - AC (M7, 2026-11-30): main holds the signaling connection and decides; the hidden window only runs WebRTC. A failed or recovered connection logs its candidate types, never addresses (S8.1 follow-up). Settings show the PC ID, the address the phone uses and the status, and turn the connection on or off (default off).
+- Done 2026-11-30 for M7 (data channel; video waits for M8). On Antonio's phone over home Wi-Fi: connected in 0.7 s, route host to prflx over UDP; Wi-Fi off and on recovered by ICE restart in about 6 s, same session, data channel never closed (manual tests 9.2, 9.3).
 
 **[ ] S10.3 Quality settings.** As a user, I want it watchable on mobile data.
 

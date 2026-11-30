@@ -549,7 +549,7 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 - AC: Phoenix on the PC behind a free Cloudflare quick tunnel, with Google's public STUN servers and no relay; a browser test page connects a PC and a phone. Since 2026-11-30 the phone is on the same network as the PC; mobile data waits with the relay (S8.3). Antonio chose on 2026-11-17 to spend nothing: the paid VPS and domain wait until a relay is needed, and then the first choice is Oracle Cloud Always Free (EU region) with a free DuckDNS name.
 - AC: decision note records how often connections went direct vs needed a relay (failed without one), the bitrate of a 720p/15 fps stream (what a relay would carry), the host and monthly cost (target €0), and the relay choice: coturn (most deployed) or eturnal (Erlang, memory-safe, same short-lived credential scheme). Since 2026-11-30 the relay choice moves to S8.3, with the relay itself. Done: `docs/decisions/S8.1-server.md`.
 
-**[ ] S8.2 Signaling service.** As the developer, I want PC and phone to find each other.
+**[x] S8.2 Signaling service.** As the developer, I want PC and phone to find each other.
 
 - AC: Elixir/Phoenix app in `server/`, run on the PC and reachable on the home network; the PC and the phone join a Channel named by the PC's ID, which the phone app stores once.
 - AC: only offer, answer, ICE candidate and session-request messages, each schema-validated; messages are routed only between the two devices in that Channel and never stored.

@@ -9,7 +9,10 @@ paths:
 
 Spec: `docs/TECH_SPEC.md` §9.2 and §9.5; plan stories E8.
 
-## Shape
+## Home-network version (since 2026-11-30)
+What exists today: `VoiceUpWeb.SignalSocket` (connect param `role`), `VoiceUpWeb.PcChannel` on `pc:<pc_id>` (one PC, one phone), `VoiceUp.Signal` (pure validation). No device auth, pairs, TURN or deploy: those are deferred (PLAN.md, Milestones) and the sections below describe them for when they return. See `server/CLAUDE.md`.
+
+## Shape (when S9.2–S9.4 return)
 - Plain Phoenix app (`mix phx.new server --no-html --no-assets --no-mailer --no-dashboard`), Channels only. No LiveView, no Ecto unless a pair registry needs persistence (start with ETS or a small SQLite via `ecto_sqlite3`, decided in S8.2).
 - `VoiceUpWeb.DeviceSocket`: `connect/3` verifies `{device_id, ts, sig}` — signature over `"voiceup-auth|" <> device_id <> "|" <> ts` with the stored public key, `ts` within ±60 s, replay cache keyed on `{device_id, ts}` with 120 s TTL.
 - `VoiceUpWeb.DeviceChannel` on `"device:" <> id`; `join/3` only for the socket's own device id.

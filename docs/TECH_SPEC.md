@@ -663,6 +663,7 @@ Short-lived TURN credentials per the TURN REST API scheme, supported by both cot
 
 ### 9.6 Android structure
 
+- Since S11.1 (2026-11-30): one `app` module, package `com.antoniopreprotnik.voiceup`, Gradle 9.9.3, AGP 9.5.3, Kotlin 2.4.21, compileSdk 37.2, targetSdk 37. A settings screen stores the server address (`ws://host:port`) and the PC ID. The modules below are added by the stories that need them.
 - Gradle modules: `app` (Compose UI), `protocol` (kotlinx.serialization models, tested against `protocol/` schema fixtures), `rtc` (WebRTC session, `io.getstream:stream-webrtc-android`), `pairing` (CameraX + ML Kit, Keystore keys), `audio` (`AudioRecord`, `VOICE_RECOGNITION` source, 16 kHz mono PCM16).
 - Keys: ECDSA P-256 in Android Keystore (S9.1, `docs/threat-model.md`). Requiring the owner's biometric or PIN for it is parked (`docs/ideas.md`). Minimum Android 11 (API 30). The PC key is ECDSA P-256 too, signatures DER-encoded on both sides.
 - Lifecycle: the stream stops on `ON_STOP`; a foreground service of type microphone runs only while recording.

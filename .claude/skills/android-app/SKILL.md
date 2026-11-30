@@ -9,6 +9,9 @@ paths:
 
 Spec: `docs/TECH_SPEC.md` §9.6; plan stories E11.
 
+## Today (since S11.1, 2026-11-30)
+One `app` module; home-network use only, debug APK, no pairing or Keystore keys yet. See `android/CLAUDE.md`. The table below is the target layout; add a module only with the story that needs it.
+
 ## Modules
 | Module | Owns |
 | --- | --- |
@@ -28,6 +31,7 @@ Spec: `docs/TECH_SPEC.md` §9.6; plan stories E11.
 - Kotlin style: ktlint + detekt clean; unit tests for protocol, confirmation code and audio framing.
 
 ## Build and release
+- Today: `./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug` (what CI runs). The release items below return with S11.7.
 - `./gradlew lint ktlintCheck detekt test assembleRelease`.
 - Release keystore and passwords come from CI secrets / local `keystore.properties` (gitignored). Back up the keystore: losing it forces every friend to uninstall.
 - Publish the APK to GitHub Releases with its SHA-256; `versionCode` increments every release; the app checks `protocol/VERSION` compatibility with the PC on connect.

@@ -34,6 +34,9 @@ type RendererChannel =
   | typeof Channels.wizardChromeCheck
   | typeof Channels.wizardChromeConfirm
   | typeof Channels.wizardChromeTest
+  | typeof Channels.settingsCopyPcId
+  | typeof Channels.remoteSignalOut
+  | typeof Channels.remoteReport
 
 /** The window kinds allowed to send each renderer-to-main channel (TECH_SPEC §6.1). */
 export const SENDERS: Readonly<Record<RendererChannel, readonly WindowKind[]>> = {
@@ -68,5 +71,8 @@ export const SENDERS: Readonly<Record<RendererChannel, readonly WindowKind[]>> =
   [Channels.wizardChromeOpen]: ['wizard'],
   [Channels.wizardChromeCheck]: ['wizard'],
   [Channels.wizardChromeConfirm]: ['wizard'],
-  [Channels.wizardChromeTest]: ['wizard']
+  [Channels.wizardChromeTest]: ['wizard'],
+  [Channels.settingsCopyPcId]: ['settings'],
+  [Channels.remoteSignalOut]: ['remote'],
+  [Channels.remoteReport]: ['remote']
 }

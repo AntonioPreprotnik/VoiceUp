@@ -91,6 +91,13 @@ TECH_SPEC §6.6 lists every failure and its automated test. These need the real 
 - [ ] **8.3** Uninstall again and answer **Yes**: `%APPDATA%\VoiceUp` is gone. The Start menu entry is gone too, and so is the `app.voiceup.desktop` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` if Start with Windows was on.
 - [ ] **8.4** Claude Code, Chrome and the extension are still installed. VoiceUp never removes what it didn't install itself.
 
+## 9. Phone connection (v1.2, home network)
+
+- [ ] **9.1** In `server/`, run `mix phx.server`. Allow `erl.exe` on private networks if Windows asks. In VoiceUp, Settings → Phone → turn on **Phone connection**: the status says **Waiting for the phone** (S10.2).
+- [ ] **9.2** On the phone, on the same Wi-Fi, open `http://<the address in Settings, with http:// in place of ws://>/phone-test`, type the PC ID and tap **Connect**. Within a few seconds the page says **Connected: data channel 'voiceup' open**, and Settings says **Phone connected**. `main.log` has the route, such as `route host to host over udp`.
+- [ ] **9.3** Turn the phone's Wi-Fi off, then on again within 5 s. Within 10 s of it coming back, the page says the channel is open again, or tap **Connect** once and it does. Write down which.
+- [ ] **9.4** Turn **Phone connection** off: the page shows the channel closed, and Settings says **Off**.
+
 ## Results
 
 Copy this into the release notes.

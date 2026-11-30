@@ -1,0 +1,165 @@
+import type { RemoteApi, RemoteCommand } from '../../shared/ipcChannels'
+
+// The hidden phone connection window (S10.2): one RTCPeerConnection and its `voiceup` data channel.
+// Main decides when to start, restart or close; this only runs WebRTC and reports back. Reports
+// carry candidate types, never addresses. Video joins in M8.
+
+declare global {
+  interface Window {
+    readonly voiceupRemote: RemoteApi
+  }
+}
+
+const api = window.voiceupRemote
+
+// Home network for now (PLAN.md, 2026-11-30): public STUN only, no relay (decision note S8.1).
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }
+]
+
+interface Peer {
+  readonly sessionId: string
+  readonly connection: RTCPeerConnection
+  readonly channel: RTCDataChannel
+}
+
+let peer: Peer | undefined
+
+function close(): void {
+  if (peer === undefined) return
+  const { connection, channel } = peer
+  peer = undefined
+  channel.close()
+  connection.close()
+}
+
+async function sendOffer(current: Peer, iceRestart: boolean): Promise<void> {
+  const offer = await current.connection.createOffer({ iceRestart })
+  await current.connection.setLocalDescription(offer)
+  if (peer !== current || offer.sdp === undefined) return
+  api.signal({ event: 'sdp:offer', payload: { session_id: current.sessionId, sdp: offer.sdp } })
+}
+
+function text(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback
+}
+
+/** The candidate types of the pair in use, or of the last one tried. */
+async function reportRoute(current: Peer): Promise<void> {
+  const stats = await current.connection.getStats()
+  const byId = new Map<string, Record<string, unknown>>()
+  stats.forEach((entry: Record<string, unknown>) => {
+    byId.set(text(entry['id'], ''), entry)
+  })
+  let pair: Record<string, unknown> | undefined
+  stats.forEach((entry: Record<string, unknown>) => {
+    if (entry['type'] !== 'candidate-pair') return
+    if (entry['nominated'] === true || entry['state'] === 'succeeded' || pair === undefined) {
+      pair = entry
+    }
+  })
+  if (pair === undefined || peer !== current) return
+  const local = byId.get(text(pair['localCandidateId'], ''))
+  const remote = byId.get(text(pair['remoteCandidateId'], ''))
+  api.report({
+    kind: 'route',
+    sessionId: current.sessionId,
+    local: text(local?.['candidateType'], 'none').slice(0, 16),
+    remote: text(remote?.['candidateType'], 'none').slice(0, 16),
+    protocol: text(local?.['protocol'], '?').slice(0, 8)
+  })
+}
+
+function fail(sessionId: string, code: string, error: unknown): void {
+  console.warn(`Phone connection: ${code}`, error)
+  api.report({ kind: 'error', sessionId, code })
+}
+
+function start(sessionId: string): void {
+  close()
+  const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS })
+  const channel = connection.createDataChannel('voiceup', { ordered: true })
+  const current: Peer = { sessionId, connection, channel }
+  peer = current
+
+  connection.onicecandidate = ({ candidate }) => {
+    if (peer !== current) return
+    api.signal({
+      event: 'ice',
+      payload: {
+        session_id: sessionId,
+        candidate: candidate?.candidate ?? null,
+        sdp_mid: candidate?.sdpMid ?? null,
+        sdp_m_line_index: candidate?.sdpMLineIndex ?? null
+      }
+    })
+  }
+  connection.onconnectionstatechange = () => {
+    if (peer !== current) return
+    const state = connection.connectionState
+    api.report({ kind: 'state', sessionId, state })
+    if (state === 'connected' || state === 'failed') {
+      reportRoute(current).catch((error: unknown) => {
+        fail(sessionId, 'STATS_FAILED', error)
+      })
+    }
+  }
+  channel.onopen = () => {
+    if (peer === current) api.report({ kind: 'channel', sessionId, open: true })
+  }
+  channel.onclose = () => {
+    if (peer === current) api.report({ kind: 'channel', sessionId, open: false })
+  }
+
+  sendOffer(current, false).catch((error: unknown) => {
+    fail(sessionId, 'OFFER_FAILED', error)
+  })
+}
+
+async function handleSignal(command: Extract<RemoteCommand, { kind: 'signal' }>): Promise<void> {
+  const current = peer
+  if (current === undefined) return
+  if (command.event === 'sdp:answer') {
+    const { sdp } = command.payload as { sdp: string }
+    await current.connection.setRemoteDescription({ type: 'answer', sdp })
+    return
+  }
+  const ice = command.payload as {
+    candidate: string | null
+    sdp_mid: string | null
+    sdp_m_line_index: number | null
+  }
+  // A null candidate is the end-of-candidates marker.
+  await current.connection.addIceCandidate(
+    ice.candidate === null
+      ? null
+      : { candidate: ice.candidate, sdpMid: ice.sdp_mid, sdpMLineIndex: ice.sdp_m_line_index }
+  )
+}
+
+api.onCommand((command) => {
+  switch (command.kind) {
+    case 'start':
+      start(command.sessionId)
+      return
+    case 'restartIce': {
+      const current = peer
+      if (current?.sessionId !== command.sessionId) return
+      current.connection.restartIce()
+      sendOffer(current, true).catch((error: unknown) => {
+        fail(command.sessionId, 'RESTART_FAILED', error)
+      })
+      return
+    }
+    case 'close':
+      if (peer?.sessionId === command.sessionId) close()
+      return
+    case 'signal': {
+      const sessionId = peer?.sessionId
+      handleSignal(command).catch((error: unknown) => {
+        if (sessionId !== undefined) fail(sessionId, 'SIGNAL_FAILED', error)
+      })
+      return
+    }
+  }
+})

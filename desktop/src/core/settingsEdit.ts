@@ -16,6 +16,7 @@ export function editable(settings: Settings): EditableSettings {
     notifications: settings.ui.notifications,
     startWithWindows: settings.ui.startWithWindows,
     browserControl: settings.claude.browserControl,
+    phoneConnection: settings.remote.enabled,
     logLevel: settings.logLevel
   }
 }
@@ -44,6 +45,7 @@ export function withChanges(settings: Settings, changes: Partial<EditableSetting
       notifications: next.notifications,
       startWithWindows: next.startWithWindows
     },
+    remote: { ...settings.remote, enabled: next.phoneConnection },
     logLevel: next.logLevel
   }
 }
@@ -71,6 +73,7 @@ const FIELD_BY_PATH: Readonly<Record<string, SettingsField>> = {
   'ui.notifications': 'notifications',
   'ui.startWithWindows': 'startWithWindows',
   'claude.browserControl': 'browserControl',
+  'remote.enabled': 'phoneConnection',
   logLevel: 'logLevel'
 }
 

@@ -177,6 +177,8 @@ describe('startup', () => {
       'speechWorker',
       'load',
       'menu',
+      // The phone connection makes its PC ID once, and saves it (S10.2).
+      'getPath:userData',
       'load',
       // The model download starting changes the menu.
       'menu',

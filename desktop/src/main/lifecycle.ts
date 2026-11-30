@@ -27,6 +27,7 @@ import { setUpClaudeSession } from './claudeSessionSetup'
 import { HotkeyControl } from './hotkeyControl'
 import { keepInTrayOnClose } from './trayClose'
 import { UpdateControl } from './updateControl'
+import { createRemote } from './remote/remote'
 import { createWindow, loadRenderer, windowKindOf } from './windows/factory'
 
 function failStartup(error: unknown): void {
@@ -251,7 +252,19 @@ export function startApp({
         },
         changeHotkey: (next) => hotkeys.change(next),
         hotkeyOn: () => hotkeys.hotkeyOn,
-        canStartWithWindows: app.isPackaged
+        canStartWithWindows: app.isPackaged,
+        // Only read once the window opens, after the phone connection below exists.
+        remote: () => remote.view(),
+        copyPcId: () => {
+          remote.copyPcId()
+        }
+      })
+      // The phone connection (S10.2), off unless turned on in the settings.
+      const remote = createRemote({
+        store,
+        onChange: () => {
+          settingsScreen.refresh()
+        }
       })
       // Not during setup: the wizard owns these choices until it finishes.
       const openSettings = (): void => {

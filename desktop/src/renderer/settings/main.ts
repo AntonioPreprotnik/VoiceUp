@@ -34,7 +34,20 @@ const modelProgress = element('model-progress') as HTMLProgressElement
 const modelRetry = element('model-retry') as HTMLButtonElement
 const startNote = element('start-note')
 const debugWarning = element('debug-warning')
+const phoneDetails = element('phone-details')
+const phoneStatus = element('phone-status')
+const phoneServer = element('phone-server')
+const phonePcId = element('phone-pc-id')
+const phoneCopy = element('phone-copy') as HTMLButtonElement
 const reset = element('reset') as HTMLButtonElement
+
+const PHONE_STATUS: Readonly<Record<SettingsView['remote']['status'], string>> = {
+  off: 'Off.',
+  noServer: 'Can’t reach the VoiceUp server. Start it on this PC (server folder: mix phx.server).',
+  waiting: 'Waiting for the phone.',
+  connecting: 'The phone is connecting…',
+  connected: 'Phone connected.'
+}
 const status = element('status')
 
 for (const [field, range] of Object.entries(RANGES)) {
@@ -114,13 +127,19 @@ function draw(view: SettingsView): void {
     'sounds',
     'notifications',
     'startWithWindows',
-    'browserControl'
+    'browserControl',
+    'phoneConnection'
   ] as const) {
     ;(element(field) as HTMLInputElement).checked = values[field]
   }
   const start = element('startWithWindows') as HTMLInputElement
   start.disabled = !view.canStartWithWindows
   startNote.hidden = view.canStartWithWindows
+  const { remote } = view
+  phoneDetails.hidden = !values.phoneConnection
+  phoneStatus.textContent = PHONE_STATUS[remote.status]
+  phoneServer.textContent = remote.phoneServerUrl ?? 'no home network found'
+  phonePcId.textContent = remote.pcId ?? ''
   const logLevel = element('logLevel') as HTMLSelectElement
   logLevel.value = values.logLevel
   debugWarning.hidden = values.logLevel !== 'debug'
@@ -202,6 +221,10 @@ document.addEventListener('keydown', (event) => {
 
 modelRetry.addEventListener('click', () => {
   void send(() => window.voiceupSettings.retryModel(), 'Trying again.')
+})
+phoneCopy.addEventListener('click', () => {
+  window.voiceupSettings.copyPcId()
+  status.textContent = 'PC ID copied.'
 })
 reset.addEventListener('click', () => {
   void send(() => window.voiceupSettings.reset(), 'Reset to defaults.')

@@ -11,6 +11,7 @@ import {
   Channels,
   type MicDevice,
   type ModelStepStatus,
+  type RemoteView,
   type SettingsResult,
   type SettingsView
 } from '../../shared/ipcChannels'
@@ -34,6 +35,9 @@ export interface SettingsScreenOptions {
   readonly hotkeyOn: () => boolean
   /** Only a packaged build can add itself to the startup list. */
   readonly canStartWithWindows: boolean
+  /** The phone connection (S10.2). */
+  readonly remote: () => RemoteView
+  readonly copyPcId: () => void
 }
 
 const HOTKEY_REFUSED =
@@ -83,6 +87,14 @@ export class SettingsScreen {
         return { ok: true, data: this.view() }
       })
     )
+    ipcMain.on(Channels.settingsCopyPcId, (event, raw: unknown) => {
+      if (!validateSender(event, ...SENDERS[Channels.settingsCopyPcId])) return
+      if (!NoPayload.safeParse(raw).success) {
+        log.warn(`Dropped an invalid IPC payload on ${Channels.settingsCopyPcId}`)
+        return
+      }
+      options.copyPcId()
+    })
     options.store.subscribe(() => {
       this.refresh()
     })
@@ -115,7 +127,8 @@ export class SettingsScreen {
   }
 
   private view(): SettingsView {
-    const { store, microphones, models, model, hotkeyOn, canStartWithWindows } = this.options
+    const { store, microphones, models, model, hotkeyOn, canStartWithWindows, remote } =
+      this.options
     const values = editable(store.current)
     return {
       values: { ...values, micDeviceId: shownMicrophone(values.micDeviceId, microphones()) },
@@ -123,7 +136,8 @@ export class SettingsScreen {
       models: models(),
       model: model(),
       hotkeyOn: hotkeyOn(),
-      canStartWithWindows
+      canStartWithWindows,
+      remote: remote()
     }
   }
 

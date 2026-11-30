@@ -8,7 +8,22 @@ defmodule VoiceUpWeb.Endpoint do
     websocket: [check_origin: false, max_frame_size: 65_536],
     longpoll: false
 
+  plug :phone_test_page
   plug :not_found
+
+  # Dev only (S10.2): a browser page that plays the phone until the Android app connects itself.
+  defp phone_test_page(%Plug.Conn{method: "GET", path_info: ["phone-test"]} = conn, _opts) do
+    if Application.get_env(:voiceup, :phone_test_page, false) do
+      conn
+      |> Plug.Conn.put_resp_content_type("text/html")
+      |> Plug.Conn.send_file(200, Application.app_dir(:voiceup, "priv/dev/phone-test.html"))
+      |> Plug.Conn.halt()
+    else
+      conn
+    end
+  end
+
+  defp phone_test_page(conn, _opts), do: conn
 
   defp not_found(conn, _opts) do
     conn

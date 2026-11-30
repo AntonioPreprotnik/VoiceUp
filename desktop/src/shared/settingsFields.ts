@@ -18,6 +18,8 @@ export interface EditableSettings {
   readonly startWithWindows: boolean
   /** Starts Claude with --chrome, from its next start (S6.9). */
   readonly browserControl: boolean
+  /** Lets the phone connect (S10.2). */
+  readonly phoneConnection: boolean
   readonly logLevel: (typeof LOG_LEVELS)[number]
 }
 

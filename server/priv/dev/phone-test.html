@@ -1,0 +1,89 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceUp phone stand-in</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 16px; }
+  input, button { font: inherit; padding: 8px; margin: 4px 0; width: 100%; box-sizing: border-box; }
+  #status { font-size: 1.3em; font-weight: 600; margin: 12px 0; }
+  #log { font: 12px monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>VoiceUp phone stand-in</h1>
+<p>Dev only (S10.2). Plays the phone until the Android app connects by itself.</p>
+<label>PC ID (VoiceUp → Settings → Phone connection)<input id="pc"></label>
+<button id="go">Connect</button>
+<div id="status">Not connected.</div>
+<div id="log"></div>
+<script>
+// Phoenix V2 frames by hand, the same wire format VoiceUp's main process speaks.
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+$("pc").value = params.get("pc") || localStorage.getItem("pc") || "";
+const ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+let ws, pc, ref = 0, joinRef, topic, sessionId;
+
+function log(text) { $("log").textContent = new Date().toLocaleTimeString() + " " + text + "\n" + $("log").textContent; }
+function status(text) { $("status").textContent = text; }
+function push(event, payload) { ws.send(JSON.stringify([joinRef, String(++ref), topic, event, payload])); }
+
+function newPeer() {
+  pc?.close();
+  pc = new RTCPeerConnection({ iceServers: ICE });
+  pc.onicecandidate = ({ candidate }) => push("ice", {
+    session_id: sessionId,
+    candidate: candidate ? candidate.candidate : null,
+    sdp_mid: candidate ? candidate.sdpMid : null,
+    sdp_m_line_index: candidate ? candidate.sdpMLineIndex : null
+  });
+  pc.onconnectionstatechange = async () => {
+    log("peer " + pc.connectionState);
+    if (pc.connectionState === "connected") {
+      const stats = await pc.getStats(); let pair, byId = {};
+      stats.forEach((s) => { byId[s.id] = s; if (s.type === "candidate-pair" && s.nominated) pair = s; });
+      if (pair) log("route " + byId[pair.localCandidateId]?.candidateType + " to " + byId[pair.remoteCandidateId]?.candidateType);
+    }
+  };
+  pc.ondatachannel = ({ channel }) => {
+    channel.onopen = () => { status("Connected: data channel '" + channel.label + "' open."); log("data channel open"); };
+    channel.onclose = () => { status("Data channel closed."); log("data channel closed"); };
+  };
+}
+
+$("go").onclick = () => {
+  const id = $("pc").value.trim();
+  localStorage.setItem("pc", id);
+  topic = "pc:" + id;
+  sessionId = "phone_" + Math.random().toString(36).slice(2, 12);
+  ws?.close();
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/socket/websocket?vsn=2.0.0&role=phone");
+  ws.onopen = () => { joinRef = String(++ref); ws.send(JSON.stringify([joinRef, joinRef, topic, "phx_join", {}])); };
+  ws.onclose = () => log("signaling closed");
+  ws.onmessage = async ({ data }) => {
+    const [, r, , event, payload] = JSON.parse(data);
+    if (event === "phx_reply" && r === joinRef) {
+      if (payload.status !== "ok") { status("Join refused: " + JSON.stringify(payload.response)); return; }
+      log("joined, asking the PC to connect"); status("Waiting for the PC…");
+      newPeer(); push("session:request", { session_id: sessionId });
+      return;
+    }
+    if (event === "phx_reply" && payload.status === "error") { log("refused: " + JSON.stringify(payload.response)); return; }
+    if (payload?.session_id !== sessionId) return;
+    if (event === "sdp:offer") {
+      await pc.setRemoteDescription({ type: "offer", sdp: payload.sdp });
+      const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+      push("sdp:answer", { session_id: sessionId, sdp: answer.sdp });
+      log("answered the offer");
+    } else if (event === "ice") {
+      await pc.addIceCandidate(payload.candidate === null ? null :
+        { candidate: payload.candidate, sdpMid: payload.sdp_mid, sdpMLineIndex: payload.sdp_m_line_index });
+    }
+  };
+};
+if ($("pc").value) $("go").click();
+</script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+import { randomBytes } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
+import { clipboard, type BrowserWindow } from 'electron'
+import { phoneServerUrl } from '../../core/remote/address'
+import {
+  initialSession,
+  stepSession,
+  type Effect,
+  type SessionEvent,
+  type SessionState
+} from '../../core/remote/session'
+import { RemoteReport, RemoteSignalOut } from '../../shared/ipc'
+import { Channels, type RemoteCommand, type RemoteView } from '../../shared/ipcChannels'
+import type { Signal } from '../../shared/remote'
+import type { Settings } from '../../shared/settings'
+import { on } from '../ipc/terminal'
+import { log } from '../log'
+import type { SettingsStore } from '../settings/settingsStore'
+import { createWindow, loadRenderer } from '../windows/factory'
+import { Signaling, type SignalingStatus } from './signaling'
+
+export interface RemoteOptions {
+  readonly store: SettingsStore
+  /** Something the settings screen shows changed. */
+  readonly onChange: () => void
+}
+
+export interface Remote {
+  view(): RemoteView
+  copyPcId(): void
+}
+
+/** 128 random bits in unpadded base64url: 22 characters, as the server requires. */
+function newPcId(): string {
+  return randomBytes(16).toString('base64url')
+}
+
+function addresses(): { address: string; family: string; internal: boolean }[] {
+  return Object.values(networkInterfaces()).flatMap((list) => list ?? [])
+}
+
+/**
+ * The phone connection, PC side (S10.2). Main talks to the signaling server; a hidden, sandboxed
+ * window holds the WebRTC peer and its data channel. Main decides (core/remote/session.ts) and the
+ * window only does what it's told, so nothing the page or the server sends is trusted unchecked.
+ */
+export function createRemote({ store, onChange }: RemoteOptions): Remote {
+  let session: SessionState = initialSession
+  let signaling: Signaling | undefined
+  let signalingStatus: SignalingStatus | 'off' = 'off'
+  let window: BrowserWindow | undefined
+  let windowReady: Promise<void> | undefined
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+
+  // The PC ID is made once and kept: the phone stores it.
+  if (store.current.remote.pcId === null) {
+    store.update((current) => ({ ...current, remote: { ...current.remote, pcId: newPcId() } }))
+  }
+
+  const command = (message: RemoteCommand): void => {
+    const target = window
+    if (target === undefined || windowReady === undefined) return
+    windowReady
+      .then(() => {
+        if (!target.isDestroyed()) target.webContents.send(Channels.remoteCommand, message)
+      })
+      .catch((error: unknown) => {
+        log.error('The phone connection window is not ready', error)
+      })
+  }
+
+  const run = (effect: Effect): void => {
+    switch (effect.type) {
+      case 'startPeer':
+        log.info('Phone connection: the phone asked to connect')
+        command({ kind: 'start', sessionId: effect.sessionId })
+        return
+      case 'restartIce':
+        log.info('Phone connection: dropped, trying to recover')
+        command({ kind: 'restartIce', sessionId: effect.sessionId })
+        return
+      case 'closePeer':
+        log.info('Phone connection: closed')
+        command({ kind: 'close', sessionId: effect.sessionId })
+        return
+      case 'timer': {
+        const timer = setTimeout(() => {
+          timers.delete(timer)
+          dispatch({ type: 'timeout', epoch: effect.epoch })
+        }, effect.ms)
+        timers.add(timer)
+        return
+      }
+    }
+  }
+
+  const dispatch = (event: SessionEvent): void => {
+    const before = session.phase
+    const step = stepSession(session, event)
+    session = step.state
+    for (const effect of step.effects) run(effect)
+    if (session.phase !== before) onChange()
+  }
+
+  const onSignal = (signal: Signal): void => {
+    if (signal.event === 'session:request') {
+      dispatch({ type: 'request', sessionId: signal.payload.session_id })
+      return
+    }
+    // Only for the session running now; anything else is stale.
+    if (signal.payload.session_id !== session.sessionId) return
+    if (signal.event === 'sdp:offer') {
+      log.warn('Phone connection: dropped an offer from the phone, which only answers')
+      return
+    }
+    command({ kind: 'signal', event: signal.event, payload: signal.payload })
+  }
+
+  on(Channels.remoteSignalOut, RemoteSignalOut, (signal) => {
+    if (signal.payload.session_id !== session.sessionId) return
+    if (signaling?.push(signal) !== true) {
+      log.warn('Phone connection: no signaling server to send to')
+    }
+  })
+
+  on(Channels.remoteReport, RemoteReport, (report) => {
+    if (report.sessionId !== session.sessionId) return
+    switch (report.kind) {
+      case 'state':
+        dispatch({ type: 'peer', sessionId: report.sessionId, state: report.state })
+        return
+      case 'channel':
+        log.info(`Phone connection: data channel ${report.open ? 'open' : 'closed'}`)
+        return
+      case 'route':
+        // Candidate types only (host, srflx, prflx, relay): never an address.
+        log.info(
+          `Phone connection: route ${report.local} to ${report.remote} over ${report.protocol}`
+        )
+        return
+      case 'error':
+        log.warn(`Phone connection: the peer reported ${report.code}`)
+        return
+    }
+  })
+
+  const stop = (): void => {
+    signaling?.stop()
+    signaling = undefined
+    signalingStatus = 'off'
+    for (const timer of timers) clearTimeout(timer)
+    timers.clear()
+    session = initialSession
+    if (window !== undefined && !window.isDestroyed()) window.destroy()
+    window = undefined
+    windowReady = undefined
+  }
+
+  const start = (settings: Settings): void => {
+    const { pcId, serverUrl } = settings.remote
+    if (pcId === null) return
+    const created = createWindow('remote', { showWhenReady: false })
+    window = created
+    windowReady = loadRenderer(created, 'remote')
+    windowReady.catch((error: unknown) => {
+      log.error('Could not load the phone connection window', error)
+    })
+    signaling = new Signaling({
+      serverUrl,
+      pcId,
+      onSignal,
+      onStatus: (status) => {
+        const was = signalingStatus
+        signalingStatus = status
+        if (status === 'down') dispatch({ type: 'signalingLost' })
+        if (status === 'down' && was === 'joined') {
+          log.warn('Phone connection: lost the signaling server, retrying')
+        }
+        onChange()
+      }
+    })
+    signaling.start()
+    log.info('Phone connection: on')
+  }
+
+  const apply = (next: Settings, previous: Settings | null): void => {
+    const was = previous?.remote
+    const now = next.remote
+    if (was !== undefined && was.enabled === now.enabled && was.serverUrl === now.serverUrl) return
+    stop()
+    if (now.enabled) start(next)
+    else if (was?.enabled === true) log.info('Phone connection: off')
+    onChange()
+  }
+
+  store.subscribe((next, previous) => {
+    apply(next, previous)
+  })
+  apply(store.current, null)
+
+  return {
+    view: () => {
+      const { pcId, serverUrl, enabled } = store.current.remote
+      const status: RemoteView['status'] = !enabled
+        ? 'off'
+        : session.phase === 'connected'
+          ? 'connected'
+          : session.phase !== 'idle'
+            ? 'connecting'
+            : signalingStatus === 'joined'
+              ? 'waiting'
+              : 'noServer'
+      return { pcId, phoneServerUrl: phoneServerUrl(serverUrl, addresses()), status }
+    },
+    copyPcId: () => {
+      const { pcId } = store.current.remote
+      if (pcId === null) return
+      clipboard.writeText(pcId).catch((error: unknown) => {
+        log.warn('Could not copy the PC ID', error)
+      })
+    }
+  }
+}

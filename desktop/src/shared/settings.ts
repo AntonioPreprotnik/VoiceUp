@@ -53,6 +53,23 @@ export const Settings = z.object({
       completed: z.array(z.string().max(64)).max(64).default([])
     })
     .prefault({}),
+  /** The phone connection (S10.2). Home network only for now (PLAN.md, 2026-11-30). */
+  remote: z
+    .object({
+      enabled: z.boolean().default(false),
+      /** The signaling server, which runs on this PC (server/). */
+      serverUrl: z
+        .string()
+        .regex(/^wss?:\/\/[^/?#@\s]+$/)
+        .default('ws://127.0.0.1:4000'),
+      /** 128 random bits, made once by main (main/remote/remote.ts); the phone stores it. */
+      pcId: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{22}$/)
+        .nullable()
+        .default(null)
+    })
+    .prefault({}),
   logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info')
 })
 

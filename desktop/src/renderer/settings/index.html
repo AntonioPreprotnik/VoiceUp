@@ -211,6 +211,26 @@
         </p>
         <p class="error" data-error-for="browserControl" hidden></p>
       </div>
+      <h2>Phone</h2>
+      <div class="row">
+        <label for="phoneConnection">Phone connection</label>
+        <input id="phoneConnection" type="checkbox" data-field="phoneConnection" />
+        <p class="note">
+          Lets the VoiceUp phone app connect on your home network. The VoiceUp server must be
+          running on this PC.
+        </p>
+        <p class="error" data-error-for="phoneConnection" hidden></p>
+      </div>
+      <div class="row" id="phone-details">
+        <span class="note inline">Status: <span id="phone-status"></span></span>
+        <span class="note inline"
+          >Server address for the phone: <span id="phone-server"></span
+        ></span>
+        <span class="note inline">PC ID: <code id="phone-pc-id"></code></span>
+        <button id="phone-copy" type="button">Copy PC ID</button>
+      </div>
+
+      <h2>Diagnostics</h2>
       <div class="row">
         <label for="logLevel">Log level</label>
         <select id="logLevel" data-field="logLevel">

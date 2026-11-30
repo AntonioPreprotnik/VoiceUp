@@ -13,5 +13,11 @@ export default defineConfig([
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname }
     }
   },
+  {
+    // Test fakes stand in for Electron and DOM classes on purpose (fakes over mocks),
+    // so they are never built by the real constructors.
+    files: ['**/*.test.ts'],
+    rules: { '@typescript-eslint/no-unsafe-class-instance-assignment': 'off' }
+  },
   ...importRules
 ])

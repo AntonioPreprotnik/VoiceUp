@@ -133,6 +133,8 @@ export class ClaudeStatus {
       this.updateVersion === null
         ? []
         : [{ label: `Restart to update to ${this.updateVersion}`, click: restartToUpdate }]
+    // Electron's own factory builds a real Menu; the rule only trusts `new Menu()`.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
     return Menu.buildFromTemplate([
       { label: this.paused ? `${view.label} (listening paused)` : view.label, enabled: false },
       { type: 'separator' },

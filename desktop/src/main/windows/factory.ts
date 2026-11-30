@@ -34,6 +34,12 @@ const WINDOWS = {
     // Never shown, and it has to keep capturing while hidden, with no click to allow audio.
     webPreferences: { backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
   },
+  remote: {
+    preload: 'remote.js',
+    options: {},
+    // Never shown, and the phone connection must keep running while it's hidden (S10.2).
+    webPreferences: { backgroundThrottling: false }
+  },
   settings: {
     preload: 'settings.js',
     options: { width: 660, height: 760, minWidth: 520, minHeight: 400, backgroundColor: '#1e1e20' }

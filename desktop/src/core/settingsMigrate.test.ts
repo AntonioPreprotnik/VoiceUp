@@ -19,6 +19,7 @@ describe('defaultSettings', () => {
       claude: { projectDir: null, browserControl: false, showBrowser: 'off' },
       ui: { fontSize: 14, sounds: true, notifications: true, startWithWindows: false },
       wizard: { done: false, completed: [] },
+      remote: { enabled: false, serverUrl: 'ws://127.0.0.1:4000', pcId: null },
       logLevel: 'info'
     })
   })

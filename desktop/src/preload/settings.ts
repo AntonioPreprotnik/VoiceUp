@@ -13,7 +13,8 @@ const Channels = {
   settingsSet: 'settings:set',
   settingsReset: 'settings:reset',
   settingsRetryModel: 'settings:retryModel',
-  settingsChanged: 'settings:changed'
+  settingsChanged: 'settings:changed',
+  settingsCopyPcId: 'settings:copyPcId'
 } as const satisfies Partial<typeof SharedChannels>
 
 // Settings window preload. Security rule 7: named functions only, and the IPC event never reaches
@@ -23,6 +24,9 @@ const api: SettingsApi = {
   set: (changes) => ipcRenderer.invoke(Channels.settingsSet, changes) as Promise<SettingsResult>,
   reset: () => ipcRenderer.invoke(Channels.settingsReset, {}) as Promise<SettingsResult>,
   retryModel: () => ipcRenderer.invoke(Channels.settingsRetryModel, {}) as Promise<SettingsResult>,
+  copyPcId: () => {
+    ipcRenderer.send(Channels.settingsCopyPcId, {})
+  },
   onChanged: (listener) => {
     const handler = (_event: unknown, view: SettingsView): void => {
       listener(view)

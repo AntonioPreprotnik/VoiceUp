@@ -47,7 +47,11 @@ export const Channels = {
   wizardChromeConfirm: 'wizard:chromeConfirm',
   wizardChromeTest: 'wizard:chromeTest',
   wizardChanged: 'wizard:changed',
-  wizardOutput: 'wizard:output'
+  wizardOutput: 'wizard:output',
+  settingsCopyPcId: 'settings:copyPcId',
+  remoteCommand: 'remote:command',
+  remoteSignalOut: 'remote:signalOut',
+  remoteReport: 'remote:report'
 } as const
 
 /** RIS, the terminal's full reset, sent on its own as a session is replaced. */
@@ -250,6 +254,52 @@ export interface WizardApi {
   onOutput(listener: (text: string) => void): () => void
 }
 
+/** The phone connection, as the settings screen shows it (S10.2). */
+export interface RemoteView {
+  /** Null until main has made one. */
+  readonly pcId: string | null
+  /** What to type into the phone app: this PC's address on the home network. */
+  readonly phoneServerUrl: string | null
+  readonly status: 'off' | 'noServer' | 'waiting' | 'connecting' | 'connected'
+}
+
+/** What main tells the remote window to do. Signals come from the server, already checked. */
+export type RemoteCommand =
+  | { readonly kind: 'start'; readonly sessionId: string }
+  | { readonly kind: 'restartIce'; readonly sessionId: string }
+  | { readonly kind: 'close'; readonly sessionId: string }
+  | {
+      readonly kind: 'signal'
+      readonly event: 'sdp:answer' | 'ice'
+      readonly payload: unknown
+    }
+
+/** A signaling message the remote window sends; main checks it before the server sees it. */
+export interface RemoteSignal {
+  readonly event: 'sdp:offer' | 'ice'
+  readonly payload: unknown
+}
+
+/** What the remote window reports. Candidate types only, never an address. */
+export type RemoteReportMessage =
+  | { readonly kind: 'state'; readonly sessionId: string; readonly state: string }
+  | { readonly kind: 'channel'; readonly sessionId: string; readonly open: boolean }
+  | {
+      readonly kind: 'route'
+      readonly sessionId: string
+      readonly local: string
+      readonly remote: string
+      readonly protocol: string
+    }
+  | { readonly kind: 'error'; readonly sessionId: string; readonly code: string }
+
+/** What the remote preload exposes as window.voiceupRemote. */
+export interface RemoteApi {
+  onCommand(listener: (command: RemoteCommand) => void): void
+  signal(signal: RemoteSignal): void
+  report(report: RemoteReportMessage): void
+}
+
 /** What the settings screen shows. The microphone is the system default when the saved one is gone. */
 export interface SettingsView {
   readonly values: EditableSettings
@@ -265,6 +315,7 @@ export interface SettingsView {
   readonly model: ModelStepStatus
   readonly hotkeyOn: boolean
   readonly canStartWithWindows: boolean
+  readonly remote: RemoteView
 }
 
 /** Data is null only when main refused the request outright. */
@@ -283,6 +334,8 @@ export interface SettingsApi {
   set(changes: Partial<EditableSettings>): Promise<SettingsResult>
   reset(): Promise<SettingsResult>
   retryModel(): Promise<SettingsResult>
+  /** Copies the PC ID to the clipboard, through main. */
+  copyPcId(): void
   /** Returns the function that unsubscribes. */
   onChanged(listener: (view: SettingsView) => void): () => void
 }

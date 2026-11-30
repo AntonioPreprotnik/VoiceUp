@@ -207,11 +207,11 @@ Nine milestones, built strictly in order. M3 is the first build worth using, M5 
 | M5 | **Hardening and friends release: v1.0** | E7 | Two friends finish setup without your help |
 | — | *v1.2 was planned after v1.0 ships; started early on 2026-11-09, see above* | | |
 | M6 | Connection backbone | S8.1, S8.2; S11.1 | The phone app and the PC exchange signaling messages on the home network |
-| M7 | **Remote voice** | S10.2 (data channel only); E12; S11.4, S11.5 | A command spoken on the phone runs in Claude through the send gate |
-| M8 | Remote view | S10.1, S10.2 (video), S10.3–S10.5; S11.3, S11.6 | The phone watches the desktop live, view-only |
+| M7 | **Remote voice** | S10.2 (data channel only); S11.3 (connection only); E12; S11.4, S11.5 | A command spoken on the phone runs in Claude through the send gate |
+| M8 | Remote view | S10.1, S10.2 (video), S10.3–S10.5; S11.3 (video), S11.6 | The phone watches the desktop live, view-only |
 | — | *Deferred on 2026-11-30, see below* | S8.3–S8.5, E9 except S9.1, S11.2, S11.7; the security-review gate | Before anyone but Antonio uses it, or it leaves the home network |
 
-Each milestone ends with a working, committed app. E2 is built inside M3 because its spike needs a running terminal (M1). M2 runs in this order, because the recorder streams to the worker: S4.1 → S4.2 → S3.1–S3.6 → S4.3–S4.5. On 2026-11-30 Antonio reordered v1.2 for his own use first: driving Claude from the phone at home ("continue development from my bed"), on the same network as the PC. Voice comes before view, because voice needs only the WebRTC data channel, so S10.2 is built in two steps: the data channel in M7, video in M8. Everything that only matters for other people or other networks waits: the relay (S8.3), hosting and abuse limits (S8.4, S8.5), device keys, pairing, signed sessions, consent and revocation (S9.2–S9.6), the pairing screen (S11.2), distribution (S11.7) and the security-review gate. Until those return, the phone app is set up once with the PC's address. They come back, with the security baseline below, before anyone but Antonio uses it or it leaves the home network. S9.1 (threat model) is written and stays the reference for that.
+Each milestone ends with a working, committed app. E2 is built inside M3 because its spike needs a running terminal (M1). M2 runs in this order, because the recorder streams to the worker: S4.1 → S4.2 → S3.1–S3.6 → S4.3–S4.5. On 2026-11-30 Antonio reordered v1.2 for his own use first: driving Claude from the phone at home ("continue development from my bed"), on the same network as the PC. Voice comes before view, because voice needs only the WebRTC data channel, so S10.2 and S11.3 are built in two steps: the connection and data channel in M7, video in M8. Everything that only matters for other people or other networks waits: the relay (S8.3), hosting and abuse limits (S8.4, S8.5), device keys, pairing, signed sessions, consent and revocation (S9.2–S9.6), the pairing screen (S11.2), distribution (S11.7) and the security-review gate. Until those return, the phone app is set up once with the PC's address. They come back, with the security baseline below, before anyone but Antonio uses it or it leaves the home network. S9.1 (threat model) is written and stays the reference for that.
 
 ## Epics and stories
 
@@ -613,10 +613,12 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 - AC: Electron `setDisplayMediaRequestHandler` + `desktopCapturer` feeding `getDisplayMedia` in a hidden sandboxed window; measure CPU and bitrate at 1080p/720p and 15/30 fps; check multi-monitor behavior.
 
-**[ ] S10.2 Peer connection.** As a user, I want the stream to connect and recover by itself.
+**[x] S10.2 Peer connection.** As a user, I want the stream to connect and recover by itself.
 
 - AC: `RTCPeerConnection` in the hidden remote window: video send-only, one data channel; ICE servers from S8.3. Built in two steps since 2026-11-30: the data channel alone in M7 (Google's public STUN, no relay), video in M8.
-- AC: ICE restart on network change; reconnects within 10 s after a Wi-Fi to mobile-data switch.
+- AC: ICE restart on network change; reconnects within 10 s after a Wi-Fi to mobile-data switch. On the home network (since 2026-11-30): within 10 s after the phone's Wi-Fi drops and comes back.
+- AC (M7, 2026-11-30): main holds the signaling connection and decides; the hidden window only runs WebRTC. A failed or recovered connection logs its candidate types, never addresses (S8.1 follow-up). Settings show the PC ID, the address the phone uses and the status, and turn the connection on or off (default off).
+- Done 2026-11-30 for M7 (data channel; video waits for M8). On Antonio's phone over home Wi-Fi: connected in 0.7 s, route host to prflx over UDP; Wi-Fi off and on recovered by ICE restart in about 6 s, same session, data channel never closed (manual tests 9.2, 9.3).
 
 **[ ] S10.3 Quality settings.** As a user, I want it watchable on mobile data.
 
@@ -647,6 +649,7 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 **[ ] S11.3 Connect and view.** As a user, I want to watch my desktop.
 
+- AC (M7, connection only, 2026-11-30): signaling client to the PC's server (OkHttp, `ws://` on the home network) and the `voiceup` data channel. Until it exists, `server/` serves a stand-in page at `/phone-test` in dev.
 - AC: signaling client over WSS (OkHttp); WebRTC via `io.getstream:stream-webrtc-android` (pinned version), since Google no longer publishes Android WebRTC builds.
 - AC: full-screen video, landscape, pinch-zoom that is local to the phone only; automatic reconnect; `FLAG_SECURE` keeps the stream out of screenshots and recent apps (S9.1).
 

@@ -69,6 +69,7 @@ Seven processes at runtime; only the main process holds authority, and it is the
 | Terminal window | `BrowserWindow`, sandboxed | renders PTY output with xterm, forwards keystrokes | Renders untrusted ANSI from Claude |
 | Overlay window | transparent, always-on-top, `focusable: false`, click-through | listening, level, preview countdown, queue, blocked reason | Display only |
 | Recorder window | hidden, sandboxed | `getUserMedia` + AudioWorklet, streams 16 kHz frames | Display-free, mic only |
+| Remote window (v1.2) | hidden, sandboxed, only while the phone connection is on | `RTCPeerConnection` and the `voiceup` data channel (S10.2) | Display-free; does what main tells it |
 | Settings / wizard window | `BrowserWindow`, sandboxed | forms, model download progress | Untrusted input, validated in main |
 | Speech worker | `utilityProcess` | Silero VAD + recognizer via `sherpa-onnx-node` | Trusted code, untrusted audio |
 | `claude` | child of ConPTY | the agent; spawns `curl.exe` for the `SessionStart` hook | External |
@@ -376,10 +377,14 @@ Every boundary has one zod schema in `shared/`, imported by both sides; nothing 
 | `overlay:sound` | main → renderer | `start` or `stop`; generated tones, off with `ui.sounds` | overlay |
 | `recorder:start` / `recorder:stop` | main → renderer | `{ recordingId, deviceId }` / `{ recordingId }` | recorder |
 | `recorder:error` | renderer → main | `{ recordingId, code }`; `code` is `MIC_DENIED`, `MIC_MISSING` or `MIC_FAILED` | recorder |
-| `settings:get` / `settings:set` / `settings:reset` / `settings:retryModel` | invoke | `{}`, or for `set` only the screen's changed fields (`SettingsChange`: hotkey, micDeviceId, modelId, endSilenceSec, maxRecordingSec, previewMs, queue, sounds, notifications, startWithWindows, browserControl, logLevel) → `{ ok, data: { values, microphones, models, model, hotkeyOn, canStartWithWindows }, errors? }`. Main checks the result against the full schema and refuses out-of-range values per field. A new hotkey is registered before the old one is released, and the old one stays if that fails. Reset changes only these fields, except `browserControl`, which it keeps. A change to `browserControl` applies at Claude's next start | settings |
+| `settings:get` / `settings:set` / `settings:reset` / `settings:retryModel` | invoke | `{}`, or for `set` only the screen's changed fields (`SettingsChange`: hotkey, micDeviceId, modelId, endSilenceSec, maxRecordingSec, previewMs, queue, sounds, notifications, startWithWindows, browserControl, phoneConnection, logLevel) → `{ ok, data: { values, microphones, models, model, hotkeyOn, canStartWithWindows, remote: { pcId, phoneServerUrl, status } }, errors? }`. Main checks the result against the full schema and refuses out-of-range values per field. A new hotkey is registered before the old one is released, and the old one stays if that fails. Reset changes only these fields, except `browserControl`, which it keeps. A change to `browserControl` applies at Claude's next start | settings |
 | `settings:changed` | main → renderer | the same view, after a change made elsewhere, a download or a new microphone | settings |
 | `wizard:get` / `wizard:next` / `wizard:back` / `wizard:claudeCheck` / `wizard:claudeInstall` / `wizard:chooseFolder` / `wizard:testClaude` / `wizard:restartClaude` / `wizard:retryModel` / `wizard:skipMicTest` / `wizard:chromeCheck` / `wizard:chromeConfirm` / `wizard:chromeTest`, and `wizard:chromeOpen` with `{ browser: 'chrome' | 'brave' }` | invoke | `{}` → `{ ok: true, data: { steps: [{ id, title, detail, done }], index, claude, folder, signIn, apiKeyWarning, chrome, browserTest, model, mic, canContinue } }` or `{ ok: false, code: 'WIZARD_REFUSED' }`. The page can only read and move through its steps, ask for the fixed install, open the folder picker, send the fixed test prompt, restart Claude and open the fixed Web Store page in a browser the check found. It can't choose what runs, supply a path or an address, or choose the prompt's text. Main refuses `next` when `canContinue` is false. A step that needs a setting gets its own narrow channel with its story, not `settings:set` | wizard |
 | `wizard:changed` / `wizard:output` | main → renderer | the same view / installer text with terminal codes removed, never logged | wizard |
+| `settings:copyPcId` | renderer → main | `{}`; main copies the PC ID to the clipboard | settings |
+| `remote:command` | main → renderer | `{ kind: 'start' \| 'restartIce' \| 'close', sessionId }` or `{ kind: 'signal', event: 'sdp:answer' \| 'ice', payload }`, the payload already checked against §9.2 | remote |
+| `remote:signalOut` | renderer → main | `{ event: 'sdp:offer' \| 'ice', payload }`, checked against §9.2 and dropped unless its `session_id` is the running session | remote |
+| `remote:report` | renderer → main | `{ kind: 'state', sessionId, state }`, `{ kind: 'channel', sessionId, open }`, `{ kind: 'route', sessionId, local, remote, protocol }` (candidate types only) or `{ kind: 'error', sessionId, code }` | remote |
 | `recorder:devices` | renderer → main | `[{ deviceId, label }]`; the recorder enumerates, at load and on a device change, and main lists them on the settings screen (S6.6) | recorder |
 | `app:openLogs` | invoke | none | settings |
 | `recorder:port` | main → renderer | a `MessagePort` for frames to the worker; sent again after a worker restart | recorder |
@@ -452,6 +457,11 @@ export const Settings = z.object({
   wizard: z.object({
     done: z.boolean().default(true),  // a brand-new file says false; a file without this section predates the wizard
     completed: z.array(z.string().max(64)).max(64).default([]),  // strings, so another version's step can't invalidate the file
+  }).prefault({}),
+  remote: z.object({  // S10.2
+    enabled: z.boolean().default(false),
+    serverUrl: z.string().regex(/^wss?:\/\/[^/?#@\s]+$/).default('ws://127.0.0.1:4000'),
+    pcId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).nullable().default(null),  // made once by main
   }).prefault({}),
   logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
 });
@@ -645,6 +655,10 @@ Home-network version (S8.2, 2026-11-30): the server runs on the PC (`server/`, `
 - Socket connect params: `{ device_id, ts, sig }` where `sig` signs `"voiceup-auth|" + device_id + "|" + ts` with the device key; `ts` within ±60 s and each `(device_id, ts)` accepted once.
 - Each device joins topic `device:<device_id>`. Events: `session:request`, `sdp:offer`, `sdp:answer`, `ice`, `turn:credentials`, `pair:confirm`.
 - The server forwards an event only when the sender and target are a registered pair. A pair is registered when both devices have sent `pair:confirm` naming each other. Messages are never stored.
+
+### 9.2a PC side (S10.2)
+
+Main (`main/remote/`) holds the signaling socket: it joins `pc:<pcId>` as `role=pc`, sends a heartbeat every 30 s and reconnects after 1, 2, 4 s, then every 8 s. Every message in and out is checked against §9.2 (`shared/remote.ts`). The decisions are pure (`core/remote/session.ts`): a `session:request` starts a peer and the PC sends the offer; `disconnected` or `failed` after connecting gets an ICE restart; a session that isn't connected 10 s after it started or dropped is closed, and the phone asks again. A connected peer survives the signaling server going away. The hidden remote window runs only `RTCPeerConnection` (Google's public STUN, no relay) and the ordered, reliable `voiceup` data channel, and reports state, the candidate types of the route and errors. The PC ID is 128 random bits made once and saved in settings. The settings screen shows it, with the address the phone types in (this PC's private IPv4 address and the server's port).
 
 ### 9.3 Pairing
 

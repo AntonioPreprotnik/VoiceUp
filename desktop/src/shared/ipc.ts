@@ -27,10 +27,12 @@ export const SettingsChange = z
     notifications: z.boolean(),
     startWithWindows: z.boolean(),
     browserControl: z.boolean(),
+    phoneConnection: z.boolean(),
     logLevel: z.enum(['error', 'warn', 'info', 'debug'])
   })
   .partial()
   .strict()
+export { OutgoingSignal as RemoteSignalOut, PeerReport as RemoteReport } from './remote'
 export const QueueCancel = z.object({ id: z.string().max(32) }).strict()
 export const RecorderDevices = z
   .array(z.object({ deviceId: z.string().max(512), label: z.string().max(512) }))

@@ -634,10 +634,11 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 *Goal: a simple phone app that pairs once, shows the desktop and sends voice commands.*
 
-**[ ] S11.1 Scaffold.** As the developer, I want a clean Android project and CI.
+**[x] S11.1 Scaffold.** As the developer, I want a clean Android project and CI.
 
-- AC: Kotlin + Jetpack Compose in `android/`; minimum Android 11, API 30 (S9.1; check friends' phones first); ktlint and detekt; unit tests; GitHub Actions builds a signed release APK.
-- AC: release keystore kept outside the repo (CI secret); losing it means friends must reinstall, so it is backed up.
+- AC: Kotlin + Jetpack Compose in `android/`; minimum Android 11, API 30 (S9.1; check friends' phones first); ktlint and detekt; unit tests; GitHub Actions builds a debug APK and keeps it as a build artifact.
+- AC: a settings screen stores the server address and the PC's ID once, standing in for the deferred pairing screen (S11.2); both are validated with the server's rules.
+- Moved to S11.7 on 2026-11-30, with distribution: the signed release APK and the release keystore (kept outside the repo as a CI secret and backed up, since losing it means friends must reinstall).
 
 **[ ] S11.2 Pairing screen.** As a user, I want to pair by scanning the PC's QR code.
 

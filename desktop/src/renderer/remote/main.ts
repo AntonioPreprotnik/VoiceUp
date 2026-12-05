@@ -5,8 +5,8 @@ import type { RemoteApi, RemoteCommand } from '../../shared/ipcChannels'
 // carry candidate types, never addresses. Messages from the phone go to main unread. Since M8 it
 // also sends the screen, send-only: main picks the display (TECH_SPEC §9.2b).
 
-/** Decision note S10.1: 720p, 15 fps, H.264 first, 1.5 Mbit/s. */
-const VIDEO = { width: 1280, height: 720, fps: 15, maxBitrate: 1_500_000 }
+/** Decision note S10.1: 720p, 15 fps, H.264 first. The bitrate cap comes from the settings (S10.3). */
+const VIDEO = { width: 1280, height: 720, fps: 15 }
 
 declare global {
   interface Window {
@@ -92,7 +92,7 @@ function preferCodecs(transceiver: RTCRtpTransceiver): void {
 }
 
 /** Adds the screen to the connection; without it the data channel still works (voice). */
-async function addScreen(current: Peer): Promise<void> {
+async function addScreen(current: Peer, maxBitrate: number): Promise<void> {
   try {
     const screen = await navigator.mediaDevices.getDisplayMedia({
       video: {
@@ -114,7 +114,8 @@ async function addScreen(current: Peer): Promise<void> {
     const transceiver = current.connection.addTransceiver(track, {
       direction: 'sendonly',
       streams: [screen],
-      sendEncodings: [{ maxBitrate: VIDEO.maxBitrate }]
+      // A cap only: WebRTC's congestion control still lowers it on a weak link.
+      sendEncodings: [{ maxBitrate }]
     })
     preferCodecs(transceiver)
   } catch (error: unknown) {
@@ -122,7 +123,7 @@ async function addScreen(current: Peer): Promise<void> {
   }
 }
 
-function start(sessionId: string): void {
+function start(sessionId: string, maxBitrate: number): void {
   close()
   const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS })
   const channel = connection.createDataChannel('voiceup', { ordered: true })
@@ -166,7 +167,7 @@ function start(sessionId: string): void {
       api.channelMessage({ sessionId, data: new Uint8Array(data) })
   }
 
-  addScreen(current)
+  addScreen(current, maxBitrate)
     .then(() => (peer === current ? sendOffer(current, false) : undefined))
     .catch((error: unknown) => {
       fail(sessionId, 'OFFER_FAILED', error)
@@ -197,7 +198,7 @@ async function handleSignal(command: Extract<RemoteCommand, { kind: 'signal' }>)
 api.onCommand((command) => {
   switch (command.kind) {
     case 'start':
-      start(command.sessionId)
+      start(command.sessionId, command.maxBitrate)
       return
     case 'restartIce': {
       const current = peer

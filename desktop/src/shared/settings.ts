@@ -67,7 +67,9 @@ export const Settings = z.object({
         .string()
         .regex(/^[A-Za-z0-9_-]{22}$/)
         .nullable()
-        .default(null)
+        .default(null),
+      /** The screen's bitrate cap (S10.3); 1.5 Mbit/s from decision note S10.1. */
+      maxBitrateKbps: z.number().int().min(500).max(2500).multipleOf(250).default(1500)
     })
     .prefault({}),
   logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info')

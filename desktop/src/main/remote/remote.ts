@@ -101,7 +101,11 @@ export function createRemote({
     switch (effect.type) {
       case 'startPeer':
         log.info('Phone connection: the phone asked to connect')
-        command({ kind: 'start', sessionId: effect.sessionId })
+        command({
+          kind: 'start',
+          sessionId: effect.sessionId,
+          maxBitrate: store.current.remote.maxBitrateKbps * 1000
+        })
         return
       case 'restartIce':
         log.info('Phone connection: dropped, trying to recover')

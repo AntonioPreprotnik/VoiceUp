@@ -17,6 +17,7 @@ export function editable(settings: Settings): EditableSettings {
     startWithWindows: settings.ui.startWithWindows,
     browserControl: settings.claude.browserControl,
     phoneConnection: settings.remote.enabled,
+    phoneBitrateKbps: settings.remote.maxBitrateKbps,
     logLevel: settings.logLevel
   }
 }
@@ -45,7 +46,11 @@ export function withChanges(settings: Settings, changes: Partial<EditableSetting
       notifications: next.notifications,
       startWithWindows: next.startWithWindows
     },
-    remote: { ...settings.remote, enabled: next.phoneConnection },
+    remote: {
+      ...settings.remote,
+      enabled: next.phoneConnection,
+      maxBitrateKbps: next.phoneBitrateKbps
+    },
     logLevel: next.logLevel
   }
 }
@@ -74,6 +79,7 @@ const FIELD_BY_PATH: Readonly<Record<string, SettingsField>> = {
   'ui.startWithWindows': 'startWithWindows',
   'claude.browserControl': 'browserControl',
   'remote.enabled': 'phoneConnection',
+  'remote.maxBitrateKbps': 'phoneBitrateKbps',
   logLevel: 'logLevel'
 }
 

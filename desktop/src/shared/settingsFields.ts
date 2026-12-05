@@ -20,6 +20,8 @@ export interface EditableSettings {
   readonly browserControl: boolean
   /** Lets the phone connect (S10.2). */
   readonly phoneConnection: boolean
+  /** Caps the screen sent to the phone, from its next connection (S10.3). */
+  readonly phoneBitrateKbps: number
   readonly logLevel: (typeof LOG_LEVELS)[number]
 }
 
@@ -35,7 +37,8 @@ export interface NumberRange {
 export const RANGES = {
   endSilenceSec: { min: 0.5, max: 3, step: 0.1, unit: 'seconds' },
   maxRecordingSec: { min: 5, max: 120, step: 1, unit: 'seconds' },
-  previewMs: { min: 0, max: 5000, step: 50, unit: 'ms' }
+  previewMs: { min: 0, max: 5000, step: 50, unit: 'ms' },
+  phoneBitrateKbps: { min: 500, max: 2500, step: 250, unit: 'kbit/s' }
 } as const satisfies Partial<Record<SettingsField, NumberRange>>
 
 const KEY_NAMES: Readonly<Record<string, string>> = {

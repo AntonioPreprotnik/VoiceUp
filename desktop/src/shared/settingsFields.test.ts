@@ -75,21 +75,18 @@ describe('hotkeyLabel', () => {
 
 describe('RANGES', () => {
   const base = Settings.parse({ version: 1 })
-  const accepts = (speech: object, delivery: object): boolean =>
-    Settings.safeParse({
-      ...base,
-      speech: { ...base.speech, ...speech },
-      delivery: { ...base.delivery, ...delivery }
-    }).success
+  const sections = { speech: base.speech, delivery: base.delivery, remote: base.remote }
+  const accepts = (section: keyof typeof sections, field: string, value: number): boolean =>
+    Settings.safeParse({ ...base, [section]: { ...sections[section], [field]: value } }).success
 
   it.each([
-    ['endSilenceSec', 'speech'],
-    ['maxRecordingSec', 'speech'],
-    ['previewMs', 'delivery']
-  ] as const)('matches the schema for %s', (field, section) => {
+    ['endSilenceSec', 'speech', 'endSilenceSec'],
+    ['maxRecordingSec', 'speech', 'maxRecordingSec'],
+    ['previewMs', 'delivery', 'previewMs'],
+    ['phoneBitrateKbps', 'remote', 'maxBitrateKbps']
+  ] as const)('matches the schema for %s', (field, section, key) => {
     const { min, max, step } = RANGES[field]
-    const at = (value: number): boolean =>
-      section === 'speech' ? accepts({ [field]: value }, {}) : accepts({}, { [field]: value })
+    const at = (value: number): boolean => accepts(section, key, value)
     expect(at(min)).toBe(true)
     expect(at(max)).toBe(true)
     expect(at(min - step)).toBe(false)

@@ -104,6 +104,7 @@ TECH_SPEC §6.6 lists every failure and its automated test. These need the real 
 - [x] **9.10** Status and preview on the phone (S11.5): with the phone connected it shows "Claude is ready."; a spoken command shows "The PC is transcribing…", then the words with "Sends to Claude in N s" and **Cancel**, then "Sent to Claude." A second command cancelled during its preview shows "Cancelled. Nothing was sent." and never reaches Claude.
 - [x] **9.11** Screen on the dev page (S10.2 video): connect the page from 9.6. It shows the PC's screen live, logs `screen 1280x720`, and still gets `state` from the PC; `main.log` has `Phone connection: sharing the screen`.
 - [x] **9.12** Screen on the phone (S11.3 video): with the phone connected, tap **Watch the PC screen**. The phone turns to landscape and shows the PC's screen live; pinch-zoom and pan move only the picture, double tap resets, **Speak** sends a command, and Back returns. A screenshot of the app comes out black (`FLAG_SECURE`).
+- [x] **9.13** Screen quality (S10.3): set **Screen quality on the phone** to 500, connect, and fill the screen with motion. The received video stays at the cap (2026-12-05, dev page: 500 kbit/s at 1280 px with random noise on screen). The out-of-range message "Choose from 500 to 2500 kbit/s." is covered by `settingsEdit.test.ts`.
 - [ ] **9.4** Turn **Phone connection** off: the page shows the channel closed, and Settings says **Off**.
 
 ## Results

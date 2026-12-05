@@ -33,6 +33,16 @@ describe('withChanges', () => {
     expect(next.claude).toEqual({ ...saved().claude, browserControl: false })
   })
 
+  it('maps the phone bitrate to the remote section (S10.3)', () => {
+    const next = withChanges(defaultSettings(), { phoneBitrateKbps: 750 })
+    expect(next.remote.maxBitrateKbps).toBe(750)
+    expect(editable(next).phoneBitrateKbps).toBe(750)
+    expect(fieldError(['remote', 'maxBitrateKbps'])).toEqual({
+      field: 'phoneBitrateKbps',
+      message: 'Choose from 500 to 2500 kbit/s.'
+    })
+  })
+
   it('leaves everything off the screen alone', () => {
     const next = withChanges(saved(), { previewMs: 500 })
     expect(next.claude).toEqual(saved().claude)

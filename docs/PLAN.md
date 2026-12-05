@@ -609,7 +609,8 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 *Goal: a smooth, view-only video of the desktop that costs little CPU and bandwidth.*
 
-**[ ] S10.1 Capture spike (Spike, ≤ 2 h).** As the developer, I want to know what capture costs.
+**[x] S10.1 Capture spike (Spike, ≤ 2 h).** As the developer, I want to know what capture costs.
+- Done 2026-12-05. Decision note `S10.1-capture.md`: 720p, 15 fps, H.264 first, 1.5 Mbit/s cap by default; at most 6.7 % CPU for the whole machine. Multi-monitor untested (one display); one capture source per display.
 
 - AC: Electron `setDisplayMediaRequestHandler` + `desktopCapturer` feeding `getDisplayMedia` in a hidden sandboxed window; measure CPU and bitrate at 1080p/720p and 15/30 fps; check multi-monitor behavior.
 

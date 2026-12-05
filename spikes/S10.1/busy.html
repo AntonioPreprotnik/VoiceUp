@@ -1,0 +1,13 @@
+<!DOCTYPE html><meta charset="utf-8"><title>S10.1 busy</title>
+<style>body{margin:0;background:#111;color:#ddd;font:14px Consolas,monospace;overflow:hidden}</style>
+<pre id="t"></pre>
+<script>
+// Stands in for Claude streaming text in the terminal: about 40 new lines a second.
+const t = document.getElementById('t'), lines = []
+let n = 0
+setInterval(() => {
+  lines.push(String(n++).padStart(6) + '  ' + Math.random().toString(36).repeat(4))
+  if (lines.length > 50) lines.shift()
+  t.textContent = lines.join('\n')
+}, 25)
+</script>

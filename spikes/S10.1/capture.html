@@ -1,0 +1,49 @@
+<!DOCTYPE html><meta charset="utf-8"><title>S10.1 capture</title>
+<script>
+// Loopback: pc1 sends the captured screen, pc2 receives; stats come from pc1's outbound-rtp.
+const q = Object.fromEntries(new URLSearchParams(location.search))
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+async function outbound(pc) {
+  for (const s of (await pc.getStats()).values()) if (s.type === 'outbound-rtp' && s.kind === 'video') return s
+}
+;(async () => {
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { width: { max: +q.w }, height: { max: +q.h }, frameRate: { ideal: +q.fps, max: +q.fps } }, audio: false
+    })
+    const track = stream.getVideoTracks()[0]
+    track.contentHint = 'detail'
+    const pc1 = new RTCPeerConnection(), pc2 = new RTCPeerConnection()
+    pc1.onicecandidate = (e) => e.candidate && pc2.addIceCandidate(e.candidate)
+    pc2.onicecandidate = (e) => e.candidate && pc1.addIceCandidate(e.candidate)
+    pc2.ontrack = () => {}
+    const tr = pc1.addTransceiver(track, { direction: 'sendonly', streams: [stream] })
+    const codecs = RTCRtpSender.getCapabilities('video').codecs
+    tr.setCodecPreferences([...codecs.filter((c) => c.mimeType === 'video/' + q.codec), ...codecs.filter((c) => c.mimeType !== 'video/' + q.codec)])
+    await pc1.setLocalDescription(); await pc2.setRemoteDescription(pc1.localDescription)
+    await pc2.setLocalDescription(); await pc1.setRemoteDescription(pc2.localDescription)
+    if (q.maxKbps) {
+      const p = tr.sender.getParameters()
+      p.encodings[0].maxBitrate = +q.maxKbps * 1000
+      await tr.sender.setParameters(p)
+    }
+    await sleep(5000)
+    const a = await outbound(pc1)
+    console.log(JSON.stringify({ kind: 'warm' }))
+    await sleep(+q.runS * 1000)
+    const b = await outbound(pc1)
+    const s = (b.timestamp - a.timestamp) / 1000
+    const frames = b.framesEncoded - a.framesEncoded
+    const codec = [...(await pc1.getStats()).values()].find((x) => x.id === b.codecId)?.mimeType
+    console.log(JSON.stringify({
+      settings: track.getSettings().width + 'x' + track.getSettings().height,
+      sent: b.frameWidth + 'x' + b.frameHeight,
+      kbps: Math.round(((b.bytesSent - a.bytesSent) * 8) / s / 1000),
+      sentFps: +(frames / s).toFixed(1),
+      encodeMsPerFrame: frames ? +(((b.totalEncodeTime - a.totalEncodeTime) * 1000) / frames).toFixed(2) : null,
+      encoder: b.encoderImplementation, sentCodec: codec, limited: b.qualityLimitationReason
+    }))
+    track.stop(); pc1.close(); pc2.close()
+  } catch (e) { console.log(JSON.stringify({ error: String(e) })) }
+})()
+</script>

@@ -622,9 +622,9 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 - Done 2026-12-05 for M8 (video, PC side): the dev page showed the PC's screen live at 1280×720 next to the data channel (manual test 9.11); capture allowed for the remote window only, video only (unit tests). The phone shows it in S11.3.
 - Done 2026-11-30 for M7 (data channel; video waits for M8). On Antonio's phone over home Wi-Fi: connected in 0.7 s, route host to prflx over UDP; Wi-Fi off and on recovered by ICE restart in about 6 s, same session, data channel never closed (manual tests 9.2, 9.3).
 
-**[ ] S10.3 Quality settings.** As a user, I want it watchable on mobile data.
+**[x] S10.3 Quality settings.** As a user, I want it watchable on mobile data.
 
-- AC: defaults 720p at 15 fps with a max-bitrate setting; WebRTC congestion control left on; choose a monitor or a single window to share.
+- AC: defaults 720p at 15 fps with a max-bitrate setting; WebRTC congestion control left on; shares the whole primary screen (Antonio, 2026-12-05: no window or monitor choice).
 
 **[ ] S10.4 Privacy controls.** As a user, I want to hide the screen quickly.
 

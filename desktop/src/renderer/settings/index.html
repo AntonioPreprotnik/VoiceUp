@@ -229,6 +229,15 @@
         <span class="note inline">PC ID: <code id="phone-pc-id"></code></span>
         <button id="phone-copy" type="button">Copy PC ID</button>
       </div>
+      <div class="row">
+        <label for="phoneBitrateKbps">Screen quality on the phone (kbit/s)</label>
+        <input id="phoneBitrateKbps" type="number" data-field="phoneBitrateKbps" />
+        <p class="note">
+          500 to 2500. Lower uses less mobile data but gets choppy when a lot changes on screen.
+          Applies from the phone's next connection.
+        </p>
+        <p class="error" data-error-for="phoneBitrateKbps" hidden></p>
+      </div>
 
       <h2>Diagnostics</h2>
       <div class="row">

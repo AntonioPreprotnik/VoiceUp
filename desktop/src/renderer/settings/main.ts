@@ -117,7 +117,12 @@ function draw(view: SettingsView): void {
   modelProgress.value = percent
   modelRetry.hidden = phase !== 'failed'
 
-  for (const field of ['endSilenceSec', 'maxRecordingSec', 'previewMs'] as const) {
+  for (const field of [
+    'endSilenceSec',
+    'maxRecordingSec',
+    'previewMs',
+    'phoneBitrateKbps'
+  ] as const) {
     const input = element(field) as HTMLInputElement
     // Never under the user's cursor: that would undo what they are typing.
     if (document.activeElement !== input) input.value = String(values[field])

@@ -660,7 +660,8 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 - AC: mic button: tap to start; recording ends on silence or a second tap; `RECORD_AUDIO` runtime permission with clear rationale.
 - AC: 16 kHz mono clip, max 60 s, sent over the data channel; endpointing method (energy threshold or Silero via ONNX Runtime) chosen in a ≤ 2 h spike.
 
-**[ ] S11.5 Claude status and preview.** As a user, I want to know what happened to my command.
+**[x] S11.5 Claude status and preview.** As a user, I want to know what happened to my command.
+- Done 2026-12-05. On Antonio's Honor 600 Pro over Wi-Fi, unplugged: the phone showed Claude's state, the preview with its countdown and "Sent to Claude."; a second command cancelled from the phone during its preview never reached Claude (`main.log`: `Phone: clip cancelled`, `Preview cancelled`; manual test 9.10). With S11.4 and E12 this completes M7.
 
 - AC: shows Claude's state from the PC, the transcript preview with cancel (mirrors S5.2), and the result: sent, queued, or blocked with the reason.
 

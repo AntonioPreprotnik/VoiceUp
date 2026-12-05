@@ -34,8 +34,14 @@ sealed interface LinkEvent {
         val open: Boolean,
     ) : LinkEvent
 
-    /** A voice clip to send (S11.4); [sent] says whether the data channel took every frame. */
-    class SendClip(
+    /** A text message from the PC, unread (S11.5). */
+    data class Message(
+        val generation: Int,
+        val text: String,
+    ) : LinkEvent
+
+    /** Frames to send, such as a voice clip (S11.4); [sent] says whether the channel took them all. */
+    class Send(
         val frames: List<Frame>,
         val sent: CompletableDeferred<Boolean>,
     ) : LinkEvent

@@ -78,7 +78,7 @@ private fun PreviewContent(
     OutlinedButton(onClick = { onCancel(preview.clipId) }) { Text("Cancel") }
 }
 
-private fun claudeText(
+internal fun claudeText(
     state: ClaudeState,
     queueLength: Int,
 ): String {

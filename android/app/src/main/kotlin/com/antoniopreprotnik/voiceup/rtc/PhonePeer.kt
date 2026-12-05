@@ -12,6 +12,7 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.VideoTrack
 import java.nio.ByteBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -24,6 +25,8 @@ import kotlin.coroutines.resumeWithException
 class PhonePeer(
     private val factory: PeerConnectionFactory,
     private val onEvent: (LinkEvent) -> Unit,
+    /** The PC's screen (S11.3 video), or null once this peer is gone. View-only: nothing goes back. */
+    private val onVideo: (VideoTrack?) -> Unit,
 ) {
     private var generation = 0
     private var connection: PeerConnection? = null
@@ -69,6 +72,8 @@ class PhonePeer(
     }
 
     fun close() {
+        // Before the connection disposes the track, so the screen stops drawing from it first.
+        onVideo(null)
         generation += 1
         channel?.close()
         channel = null
@@ -161,7 +166,10 @@ class PhonePeer(
         override fun onAddTrack(
             receiver: RtpReceiver,
             streams: Array<out MediaStream>,
-        ) = Unit
+        ) {
+            val track = receiver.track() as? VideoTrack ?: return
+            if (mine == generation) onVideo(track)
+        }
     }
 
     private companion object {

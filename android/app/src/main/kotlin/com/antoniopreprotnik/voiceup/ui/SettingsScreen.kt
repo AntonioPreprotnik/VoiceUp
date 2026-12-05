@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.antoniopreprotnik.voiceup.rtc.ConnectionStatus
 import com.antoniopreprotnik.voiceup.settings.ConnectionSettings
 import com.antoniopreprotnik.voiceup.settings.ConnectionSettingsValidator
 import com.antoniopreprotnik.voiceup.settings.SettingsError
@@ -27,6 +28,7 @@ import com.antoniopreprotnik.voiceup.settings.SettingsError
 @Composable
 fun SettingsScreen(
     saved: ConnectionSettings?,
+    connection: ConnectionStatus,
     onSave: (ConnectionSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -47,6 +49,10 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("VoiceUp", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            if (saved == null) "Not set up yet: enter the details from VoiceUp on the PC." else statusText(connection),
+            style = MaterialTheme.typography.titleMedium,
+        )
         SettingField(
             value = serverUrl,
             onValueChange = {
@@ -89,13 +95,7 @@ fun SettingsScreen(
                 }
             }
         }) { Text("Save") }
-        Text(
-            when {
-                justSaved -> "Saved. Not connected yet: connecting comes with the next update."
-                saved == null -> "Not set up yet."
-                else -> "Not connected yet: connecting comes with the next update."
-            },
-        )
+        if (justSaved) Text("Saved.")
     }
 }
 
@@ -120,3 +120,11 @@ private fun SettingField(
         modifier = Modifier.fillMaxWidth(),
     )
 }
+
+private fun statusText(status: ConnectionStatus): String =
+    when (status) {
+        ConnectionStatus.NO_SERVER -> "Can’t reach the VoiceUp server. Is it running on the PC, on this Wi-Fi?"
+        ConnectionStatus.WAITING_FOR_PC -> "Waiting for the PC. Turn on Phone connection in VoiceUp’s settings."
+        ConnectionStatus.CONNECTING -> "Connecting…"
+        ConnectionStatus.CONNECTED -> "Connected to your PC."
+    }

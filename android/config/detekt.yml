@@ -12,3 +12,7 @@ style:
   MagicNumber:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true
+  # Guard clauses (`?: return null`) are how the message parsers reject bad input; a limit of
+  # two returns would force nesting instead.
+  ReturnCount:
+    active: false

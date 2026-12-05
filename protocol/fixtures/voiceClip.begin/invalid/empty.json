@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "type": "voiceClip.begin",
+  "id": "msg_0001",
+  "ts": 1796482800000,
+  "clipId": "clip_7f3a9c21",
+  "sampleRate": 16000,
+  "format": "pcm_s16le",
+  "bytes": 0
+}

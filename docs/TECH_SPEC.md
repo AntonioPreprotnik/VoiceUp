@@ -627,6 +627,8 @@ The server only routes signed signaling between paired devices and hands out sho
 
 One reliable, ordered data channel named `voiceup`. JSON control messages carry an envelope `{ v: 1, type, id, ts }`; audio travels as binary chunks between two control messages.
 
+Since S12.1 (2026-12-05) the messages are defined in `protocol/` (version in `protocol/VERSION`): one JSON Schema per type, generated from the PC's zod schemas in `shared/remote.ts`, and valid and invalid fixtures that the PC (`test/integration/protocol.test.ts`) and the phone (`protocol` package, `MessageTest`) both test against. Messages are flat: the envelope fields sit next to the type's own fields, and unknown fields fail. `id` and `clipId` are 8–64 of `[A-Za-z0-9_-]`; `ts` is Unix time in ms; `sha256` is 64 lowercase hex digits; `state` is one of the reducer's states; `queueLength` 0–10; `text` ≤ 4,000 characters; `countdownMs` 0–10,000; `reason` ≤ 200 characters; `code` is an uppercase code from §6.5, or `BUSY` (S12.3).
+
 | Type | Direction | Payload |
 | --- | --- | --- |
 | `voiceClip.begin` | phone → PC | `{ clipId, sampleRate: 16000, format: 'pcm_s16le', bytes }`, `bytes` ≤ 1,920,000 (60 s) |

@@ -13,6 +13,7 @@ Needs JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, platform `androi
 
 ## Shape
 - One `app` module for now, package `com.antoniopreprotnik.voiceup`. The `rtc`, `audio` and `protocol` modules (TECH_SPEC §9.6) are added by the stories that need them.
+- `protocol/`: the data-channel messages (`Message.kt`), tested against `protocol/fixtures` at the repo root, the same files the PC tests.
 - `settings/`: `ConnectionSettingsValidator` (pure, unit-tested; same `pc_id` rule as the server), `SettingsStore` (DataStore).
 - `rtc/`: the connection to the PC (S11.3). `PhoenixFrame`, `Signal` and `ConnectionPolicy` are pure and unit-tested; `SignalingSocket`, `PhonePeer` and `PhoneLink` wrap OkHttp and WebRTC around them. `PhoneLink.run` is one loop: every callback becomes a `LinkEvent`, so nothing races. It runs while the activity is started.
 - `ui/`: Compose screens. Logic that can be tested without Android goes in plain Kotlin classes with JUnit tests.

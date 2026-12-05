@@ -675,7 +675,7 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 *Goal: voice from the phone takes exactly the same safe path as local voice.*
 
-**[ ] S12.1 Shared protocol.** As the developer, I want PC and phone to agree on messages.
+**[x] S12.1 Shared protocol.** As the developer, I want PC and phone to agree on messages.
 
 - AC: versioned JSON Schema in `protocol/`: `voiceClip`, `cancel` (phone→PC); `state`, `transcriptPreview`, `result`, `error` (PC→phone). zod on the PC, kotlinx.serialization on Android, both tested against the schema files.
 

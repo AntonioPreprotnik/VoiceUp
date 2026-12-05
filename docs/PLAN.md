@@ -689,7 +689,8 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 - AC: one recording or transcription at a time across hotkey and phone; the second request gets a "busy" result.
 
-**[ ] S12.4 Feedback to the phone.** As a user, I want the phone to show what the PC did.
+**[x] S12.4 Feedback to the phone.** As a user, I want the phone to show what the PC did.
+- Done 2026-12-05. Two clips from the dev page: the preview arrived about 250 ms after the PC took the clip, `result` 2 ms after the send, the state on connect and on each change (manual test 9.8); unit tests cover every ending. Protocol 1.1.0: `countdownMs` is null for an always-confirm preview, and up to 15 s.
 
 - AC: state changes, preview and final result are pushed to the phone within 500 ms of happening on the PC.
 

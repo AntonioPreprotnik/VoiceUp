@@ -23,6 +23,7 @@ let previewSettings: { previewMs: number; alwaysConfirm: boolean }
 let deliver: Mock
 let retry: Mock
 let delivery: { holding: boolean; deliver: Mock; retry: Mock }
+let phone: { preview: Mock; result: Mock; failed: Mock }
 let divert: ((text: string) => void) | null
 let restartWorker: Mock
 let escape: { held: (() => void) | undefined; hold(onPress: () => void): void; release(): void }
@@ -54,7 +55,8 @@ beforeEach(() => {
   voiceBlock = null
   // No preview unless a test asks for one, which keeps the other tests about what they are about.
   previewSettings = { previewMs: 0, alwaysConfirm: false }
-  deliver = vi.fn()
+  deliver = vi.fn(() => ({ kind: 'sent' }))
+  phone = { preview: vi.fn(), result: vi.fn(), failed: vi.fn() }
   retry = vi.fn()
   delivery = { holding: false, deliver, retry }
   divert = null
@@ -96,7 +98,8 @@ beforeEach(() => {
     delivery,
     overlay,
     escape,
-    divert: () => divert
+    divert: () => divert,
+    phone
   })
 })
 
@@ -710,7 +713,7 @@ describe('a phone clip (S12.2)', () => {
   const samples = new Float32Array(16000)
 
   it('goes to the worker whole, without opening the microphone', () => {
-    expect(controller.phoneClip(samples)).toEqual({ taken: true })
+    expect(controller.phoneClip('clip_1', samples)).toEqual({ taken: true })
     expect(controller.source).toBe('phone')
     expect(toWorker).toEqual([{ type: 'clip', recordingId: 'r1', samples }])
     expect(overlay.recordingStarted).toHaveBeenCalledOnce()
@@ -718,7 +721,7 @@ describe('a phone clip (S12.2)', () => {
   })
 
   it('takes the same path as the hotkey to delivery, and still never touches the mic', () => {
-    controller.phoneClip(samples)
+    controller.phoneClip('clip_1', samples)
     controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
     controller.onWorkerEvent({
       type: 'transcript',
@@ -733,7 +736,7 @@ describe('a phone clip (S12.2)', () => {
 
   it('shows the same preview, which Esc cancels', () => {
     previewSettings = { previewMs: 300, alwaysConfirm: false }
-    controller.phoneClip(samples)
+    controller.phoneClip('clip_1', samples)
     controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
     controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
     expect(overlay.preview).toHaveBeenCalledWith('hello', expect.any(Number))
@@ -743,7 +746,7 @@ describe('a phone clip (S12.2)', () => {
   })
 
   it('reports no speech like a hotkey recording', () => {
-    controller.phoneClip(samples)
+    controller.phoneClip('clip_1', samples)
     controller.onWorkerEvent({
       type: 'error',
       recordingId: 'r1',
@@ -756,36 +759,39 @@ describe('a phone clip (S12.2)', () => {
 
   it('is answered busy while a hotkey recording is under way (S12.3)', () => {
     controller.press()
-    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'BUSY' })
+    expect(controller.phoneClip('clip_1', samples)).toEqual({ taken: false, code: 'BUSY' })
     expect(controller.source).toBe('hotkey')
     expect(toWorker).toEqual([{ type: 'start', recordingId: 'r1' }])
   })
 
   it('is answered busy while a transcript waits to be sent or retried', () => {
     previewSettings = { previewMs: 300, alwaysConfirm: false }
-    controller.phoneClip(samples)
+    controller.phoneClip('clip_1', samples)
     controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
     controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
-    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'BUSY' })
+    expect(controller.phoneClip('clip_1', samples)).toEqual({ taken: false, code: 'BUSY' })
     escape.held?.()
     delivery.holding = true
-    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'BUSY' })
+    expect(controller.phoneClip('clip_1', samples)).toEqual({ taken: false, code: 'BUSY' })
     expect(toWorker.filter((c) => c.type === 'clip')).toHaveLength(1)
   })
 
   it('obeys the same blocks as the hotkey', () => {
     voiceBlock = 'HOOKS_BLOCKED'
-    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'HOOKS_BLOCKED' })
+    expect(controller.phoneClip('clip_1', samples)).toEqual({ taken: false, code: 'HOOKS_BLOCKED' })
     expect(overlay.failed).toHaveBeenCalledWith('HOOKS_BLOCKED')
     voiceBlock = null
     workerRunning = false
-    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'WORKER_CRASHED' })
+    expect(controller.phoneClip('clip_1', samples)).toEqual({
+      taken: false,
+      code: 'WORKER_CRASHED'
+    })
     expect(overlay.failed).toHaveBeenCalledWith('WORKER_CRASHED')
     expect(toWorker).toEqual([])
   })
 
   it('goes back to the hotkey as the source on the next press', () => {
-    controller.phoneClip(samples)
+    controller.phoneClip('clip_1', samples)
     controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
     controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
     controller.press()
@@ -794,7 +800,7 @@ describe('a phone clip (S12.2)', () => {
   })
 
   it('answers the hotkey busy while it is on its way through, and keeps going (S12.3)', () => {
-    controller.phoneClip(samples)
+    controller.phoneClip('clip_1', samples)
     controller.press()
     expect(overlay.failed).toHaveBeenCalledWith('VOICE_BUSY')
     expect(toWorker).toEqual([{ type: 'clip', recordingId: 'r1', samples }])
@@ -806,7 +812,7 @@ describe('a phone clip (S12.2)', () => {
   })
 
   it('can still be cancelled with Esc on the PC', () => {
-    controller.phoneClip(samples)
+    controller.phoneClip('clip_1', samples)
     escape.held?.()
     expect(toWorker.at(-1)).toEqual({ type: 'cancel', recordingId: 'r1' })
     expect(overlay.cancelled).toHaveBeenCalledOnce()
@@ -817,10 +823,118 @@ describe('a phone clip (S12.2)', () => {
 
   it('lets the hotkey send a phone preview now', () => {
     previewSettings = { previewMs: 300, alwaysConfirm: false }
-    controller.phoneClip(samples)
+    controller.phoneClip('clip_1', samples)
     controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
     controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
     controller.press()
     expect(overlay.failed).not.toHaveBeenCalledWith('VOICE_BUSY')
+  })
+})
+
+describe('feedback to the phone (S12.4)', () => {
+  const samples = new Float32Array(16000)
+  const transcribe = (text = 'hello'): void => {
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text, decodeMs: 5 })
+  }
+
+  it('reports the preview, then the result when the countdown ends', () => {
+    vi.useFakeTimers()
+    try {
+      previewSettings = { previewMs: 300, alwaysConfirm: false }
+      controller.phoneClip('clip_1', samples)
+      transcribe()
+      expect(phone.preview).toHaveBeenCalledWith('clip_1', 'hello', expect.any(Number))
+      expect(phone.result).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(15_000)
+      expect(phone.result).toHaveBeenCalledWith('clip_1', 'sent', undefined)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports sent with no preview', () => {
+    controller.phoneClip('clip_1', samples)
+    transcribe()
+    expect(phone.preview).not.toHaveBeenCalled()
+    expect(phone.result).toHaveBeenCalledWith('clip_1', 'sent', undefined)
+  })
+
+  it.each([
+    [{ kind: 'queued' }, ['clip_1', 'queued', undefined]],
+    [{ kind: 'blocked', reason: 'Claude is busy' }, ['clip_1', 'blocked', 'Claude is busy']]
+  ])('reports what delivery did: %o', (outcome, args) => {
+    deliver.mockReturnValue(outcome)
+    controller.phoneClip('clip_1', samples)
+    transcribe()
+    expect(phone.result).toHaveBeenCalledWith(...args)
+  })
+
+  it('reports text too long to send as an error', () => {
+    deliver.mockReturnValue({ kind: 'tooLong' })
+    controller.phoneClip('clip_1', samples)
+    transcribe()
+    expect(phone.failed).toHaveBeenCalledWith('clip_1', 'TRANSCRIPT_TOO_LONG')
+  })
+
+  it('reports a preview that waits for a confirmation with no countdown', () => {
+    previewSettings = { previewMs: 300, alwaysConfirm: true }
+    controller.phoneClip('clip_1', samples)
+    transcribe()
+    expect(phone.preview).toHaveBeenCalledWith('clip_1', 'hello', null)
+  })
+
+  it('reports a cancel from Esc, during the transcription or the preview', () => {
+    controller.phoneClip('clip_1', samples)
+    escape.held?.()
+    expect(phone.result).toHaveBeenCalledWith('clip_1', 'cancelled', undefined)
+    previewSettings = { previewMs: 300, alwaysConfirm: false }
+    controller.phoneClip('clip_2', samples)
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r2', durationMs: 1000 })
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r2', text: 'hi', decodeMs: 5 })
+    escape.held?.()
+    expect(phone.result).toHaveBeenLastCalledWith('clip_2', 'cancelled', undefined)
+  })
+
+  it("cancels on the phone's own cancel, for its clip only", () => {
+    previewSettings = { previewMs: 300, alwaysConfirm: false }
+    controller.phoneClip('clip_1', samples)
+    transcribe()
+    controller.cancelPhone('clip_9')
+    expect(phone.result).not.toHaveBeenCalled()
+    controller.cancelPhone('clip_1')
+    expect(phone.result).toHaveBeenCalledWith('clip_1', 'cancelled', undefined)
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['nothing heard', 'NO_SPEECH'],
+    ['a worker failure', 'WORKER_ERROR']
+  ])('reports %s as an error', (_name, code) => {
+    controller.phoneClip('clip_1', samples)
+    controller.onWorkerEvent({
+      type: 'error',
+      recordingId: 'r1',
+      code: code as 'NO_SPEECH',
+      message: 'x'
+    })
+    expect(phone.failed).toHaveBeenCalledWith('clip_1', code)
+  })
+
+  it('reports a transcript with nothing usable', () => {
+    controller.phoneClip('clip_1', samples)
+    transcribe('   ')
+    expect(phone.failed).toHaveBeenCalledWith('clip_1', 'TRANSCRIPT_DROPPED')
+  })
+
+  it('reports exactly one ending, and nothing for a hotkey recording', () => {
+    controller.phoneClip('clip_1', samples)
+    transcribe()
+    controller.press()
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r2', durationMs: 1000 })
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r2', text: 'again', decodeMs: 5 })
+    expect(phone.result).toHaveBeenCalledOnce()
+    expect(phone.failed).not.toHaveBeenCalled()
+    expect(deliver).toHaveBeenCalledTimes(2)
   })
 })

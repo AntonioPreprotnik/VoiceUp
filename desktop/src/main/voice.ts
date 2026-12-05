@@ -11,7 +11,7 @@ import { loadManifest, ModelController, modelTitle } from './models/controller'
 import { ModelManager } from './models/manager'
 import type { Overlay } from './overlay'
 import type { SettingsStore } from './settings/settingsStore'
-import { RecordingController, type RecordingOptions } from './speech/recording'
+import { RecordingController, type PhoneFeedback, type RecordingOptions } from './speech/recording'
 import { SpeechSupervisor } from './speech/supervisor'
 import { workerInit } from './speech/workerInit'
 import { loadRenderer } from './windows/factory'
@@ -32,6 +32,8 @@ export interface VoiceOptions {
   /** Something went wrong with voice, as the overlay also shows. */
   readonly onVoiceFailed: (code: MessageCode) => void
   readonly onModelStatus: () => void
+  /** What the phone is told about its own commands (S12.4). */
+  readonly phone: PhoneFeedback
 }
 
 export interface Voice {
@@ -54,7 +56,8 @@ export function createVoice({
   steps,
   divert,
   onVoiceFailed,
-  onModelStatus
+  onModelStatus,
+  phone
 }: VoiceOptions): Voice {
   // The overlay, which also tells the wizard's microphone test what went wrong.
   const watched: RecordingOptions['overlay'] = {
@@ -99,16 +102,15 @@ export function createVoice({
       get holding() {
         return delivery.holding
       },
-      deliver: (text) => {
-        delivery.deliver(text)
-      },
+      deliver: (text) => delivery.deliver(text),
       retry: () => {
         delivery.retry()
       }
     },
     overlay: watched,
     escape: escapeKey,
-    divert
+    divert,
+    phone
   })
   const speech = new SpeechSupervisor({
     onEvent: (event) => {

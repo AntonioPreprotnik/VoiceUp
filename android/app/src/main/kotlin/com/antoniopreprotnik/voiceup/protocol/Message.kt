@@ -127,13 +127,14 @@ data class TranscriptPreview(
     override val ts: Long,
     val clipId: String,
     val text: String,
-    val countdownMs: Int,
+    /** Null: the preview waits for the user to confirm on the PC. */
+    val countdownMs: Int? = null,
 ) : PcMessage {
     init {
         checkEnvelope(v, id, ts)
         requireId(clipId)
         require(text.length <= MAX_TEXT) { "text" }
-        require(countdownMs in 0..MAX_COUNTDOWN_MS) { "countdownMs" }
+        require(countdownMs == null || countdownMs in 0..MAX_COUNTDOWN_MS) { "countdownMs" }
     }
 }
 
@@ -193,7 +194,7 @@ const val FORMAT = "pcm_s16le"
 const val MAX_CLIP_BYTES = 1_920_000
 private const val MAX_QUEUE = 10
 private const val MAX_TEXT = 4000
-private const val MAX_COUNTDOWN_MS = 10_000
+private const val MAX_COUNTDOWN_MS = 15_000
 private const val MAX_REASON = 200
 private val ID = Regex("^[A-Za-z0-9_-]{8,64}$")
 private val SHA256 = Regex("^[0-9a-f]{64}$")

@@ -679,7 +679,8 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 - AC: versioned JSON Schema in `protocol/`: `voiceClip`, `cancel` (phone→PC); `state`, `transcriptPreview`, `result`, `error` (PC→phone). zod on the PC, kotlinx.serialization on Android, both tested against the schema files.
 
-**[ ] S12.2 Clip intake.** As a user, I want phone voice handled like desktop voice.
+**[x] S12.2 Clip intake.** As a user, I want phone voice handled like desktop voice.
+- Done 2026-12-05. Checked on the PC with the dev page `/phone-test` recording from the PC microphone (manual test 9.6): a 7.9 s clip went through the same VAD, preview and send gate into Claude. The phone app records in S11.4.
 
 - AC: validate size, duration and format; then run the same transcribe → clean → preview → send gate pipeline, tagged as source "phone".
 

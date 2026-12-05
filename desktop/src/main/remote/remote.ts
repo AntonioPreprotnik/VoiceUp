@@ -1,7 +1,8 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { clipboard, type BrowserWindow } from 'electron'
 import { phoneServerUrl } from '../../core/remote/address'
+import { ClipIntake, pcmToFloat } from '../../core/remote/clipIntake'
 import {
   initialSession,
   stepSession,
@@ -9,7 +10,7 @@ import {
   type SessionEvent,
   type SessionState
 } from '../../core/remote/session'
-import { RemoteReport, RemoteSignalOut } from '../../shared/ipc'
+import { RemoteChannelIn, RemoteReport, RemoteSignalOut } from '../../shared/ipc'
 import { Channels, type RemoteCommand, type RemoteView } from '../../shared/ipcChannels'
 import type { Signal } from '../../shared/remote'
 import type { Settings } from '../../shared/settings'
@@ -23,6 +24,8 @@ export interface RemoteOptions {
   readonly store: SettingsStore
   /** Something the settings screen shows changed. */
   readonly onChange: () => void
+  /** A whole, checked voice clip from the phone, as samples for the speech worker (S12.2). */
+  readonly onClip: (samples: Float32Array) => void
 }
 
 export interface Remote {
@@ -44,13 +47,14 @@ function addresses(): { address: string; family: string; internal: boolean }[] {
  * window holds the WebRTC peer and its data channel. Main decides (core/remote/session.ts) and the
  * window only does what it's told, so nothing the page or the server sends is trusted unchecked.
  */
-export function createRemote({ store, onChange }: RemoteOptions): Remote {
+export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote {
   let session: SessionState = initialSession
   let signaling: Signaling | undefined
   let signalingStatus: SignalingStatus | 'off' = 'off'
   let window: BrowserWindow | undefined
   let windowReady: Promise<void> | undefined
   const timers = new Set<ReturnType<typeof setTimeout>>()
+  const intake = new ClipIntake((bytes) => createHash('sha256').update(bytes).digest('hex'))
 
   // The PC ID is made once and kept: the phone stores it.
   if (store.current.remote.pcId === null) {
@@ -131,6 +135,7 @@ export function createRemote({ store, onChange }: RemoteOptions): Remote {
         return
       case 'channel':
         log.info(`Phone connection: data channel ${report.open ? 'open' : 'closed'}`)
+        intake.reset()
         return
       case 'route':
         // Candidate types only (host, srflx, prflx, relay): never an address.
@@ -144,7 +149,30 @@ export function createRemote({ store, onChange }: RemoteOptions): Remote {
     }
   })
 
+  // The phone's messages: voice clips only. Anything off the protocol closes the connection.
+  on(Channels.remoteChannelIn, RemoteChannelIn, ({ sessionId, data }) => {
+    if (sessionId !== session.sessionId) return
+    const result = intake.receive(
+      typeof data === 'string' ? { kind: 'text', text: data } : { kind: 'binary', bytes: data }
+    )
+    switch (result.type) {
+      case 'none':
+        return
+      case 'clip':
+        onClip(pcmToFloat(result.pcm))
+        return
+      case 'cancelled':
+        log.info('Phone: clip cancelled')
+        return
+      case 'reject':
+        log.warn(`Phone connection: ${result.code}, closing the connection`)
+        dispatch({ type: 'reject', sessionId })
+        return
+    }
+  })
+
   const stop = (): void => {
+    intake.reset()
     signaling?.stop()
     signaling = undefined
     signalingStatus = 'off'

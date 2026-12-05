@@ -22,6 +22,8 @@ export type SessionEvent =
   | { readonly type: 'peer'; readonly sessionId: string; readonly state: PeerState }
   | { readonly type: 'timeout'; readonly epoch: number }
   | { readonly type: 'signalingLost' }
+  /** The phone broke the data-channel protocol (S12.2): close it, and it has to ask again. */
+  | { readonly type: 'reject'; readonly sessionId: string }
 
 export type Effect =
   | { readonly type: 'startPeer'; readonly sessionId: string }
@@ -97,6 +99,13 @@ export function stepSession(state: SessionState, event: SessionEvent): Step {
       return {
         state: to(state, 'idle', null),
         effects: [{ type: 'closePeer', sessionId: state.sessionId }]
+      }
+    }
+    case 'reject': {
+      if (event.sessionId !== state.sessionId) return { state, effects: [] }
+      return {
+        state: to(state, 'idle', null),
+        effects: [{ type: 'closePeer', sessionId: event.sessionId }]
       }
     }
     case 'signalingLost': {

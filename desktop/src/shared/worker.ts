@@ -47,7 +47,16 @@ export const WorkerCommand = z.discriminatedUnion('type', [
   WorkerInit,
   z.object({ type: z.literal('start'), ...RecordingCommand }),
   z.object({ type: z.literal('stop'), ...RecordingCommand }),
-  z.object({ type: z.literal('cancel'), ...RecordingCommand })
+  z.object({ type: z.literal('cancel'), ...RecordingCommand }),
+  /** A whole clip from the phone (S12.2), already checked and converted by main. */
+  z.object({
+    type: z.literal('clip'),
+    ...RecordingCommand,
+    // Not instanceof: the array comes from another JavaScript realm, with its own Float32Array.
+    samples: z.custom<Float32Array>(
+      (value) => Object.prototype.toString.call(value) === '[object Float32Array]'
+    )
+  })
 ])
 export type WorkerCommand = z.infer<typeof WorkerCommand>
 

@@ -47,10 +47,14 @@ export interface RecordingOptions {
   >
 }
 
+/** Where the current recording came from: the hotkey and its microphone, or a phone clip (S12.2). */
+export type VoiceSource = 'hotkey' | 'phone'
+
 /** Ties the hotkey, the recorder window and the worker together for one recording at a time. */
 export class RecordingController {
   private transcribeTimer: ReturnType<typeof setTimeout> | undefined
   private clipMs = 0
+  private sourceNow: VoiceSource = 'hotkey'
   private readonly preview: PreviewWindow
 
   constructor(private readonly options: RecordingOptions) {
@@ -58,6 +62,7 @@ export class RecordingController {
       schedule,
       now: () => Date.now(),
       onSend: (text) => {
+        log.info(`Sending ${this.sourceNow} voice`)
         options.overlay.finished()
         options.escape.release()
         options.delivery.deliver(text)
@@ -108,6 +113,7 @@ export class RecordingController {
     log.info(`Hotkey: ${command.type} recording`)
     sendToWorker(command)
     if (command.type === 'start') {
+      this.sourceNow = 'hotkey'
       // The worker first, so it has a VAD ready when the first frame arrives.
       this.toRecorder(Channels.recorderStart, {
         recordingId: command.recordingId,
@@ -123,6 +129,44 @@ export class RecordingController {
       overlay.cancelled()
       escape.release()
     }
+  }
+
+  get source(): VoiceSource {
+    return this.sourceNow
+  }
+
+  /**
+   * A whole clip from the phone (S12.2): the same checks as a hotkey press, then the same worker
+   * events, transcript cleanup, preview and send gate. Only when nothing else is under way; S12.3
+   * answers the phone with "busy". Returns whether the clip was taken.
+   */
+  phoneClip(samples: Float32Array): boolean {
+    const { toggle, sendToWorker, overlay, escape, workerRunning } = this.options
+    if (toggle.phase !== 'idle' || this.preview.active || this.options.delivery.holding) {
+      log.info('Phone: busy, clip dropped')
+      return false
+    }
+    if (!workerRunning()) {
+      log.warn('Phone: no speech worker to transcribe with')
+      overlay.failed('WORKER_CRASHED')
+      return false
+    }
+    const block = this.options.voiceBlock()
+    if (block !== null) {
+      log.warn(`Phone: voice is off, ${block}`)
+      overlay.failed(block)
+      return false
+    }
+    const command = toggle.press()
+    if (command.type !== 'start') return false
+    this.sourceNow = 'phone'
+    log.info(`Phone: clip of ${String(Math.round(samples.length / 16))} ms`)
+    overlay.recordingStarted()
+    escape.hold(() => {
+      this.cancel()
+    })
+    sendToWorker({ type: 'clip', recordingId: command.recordingId, samples })
+    return true
   }
 
   /** Esc, or the worker restarting: like pressing the hotkey again, but only ever cancels. */
@@ -227,7 +271,9 @@ export class RecordingController {
     }
   }
 
+  /** A phone clip never opened the microphone. */
   private stopMic(recordingId: string): void {
+    if (this.sourceNow === 'phone') return
     this.toRecorder(Channels.recorderStop, { recordingId })
   }
 

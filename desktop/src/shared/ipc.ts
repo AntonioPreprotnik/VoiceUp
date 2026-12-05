@@ -32,7 +32,11 @@ export const SettingsChange = z
   })
   .partial()
   .strict()
-export { OutgoingSignal as RemoteSignalOut, PeerReport as RemoteReport } from './remote'
+export {
+  ChannelIn as RemoteChannelIn,
+  OutgoingSignal as RemoteSignalOut,
+  PeerReport as RemoteReport
+} from './remote'
 export const QueueCancel = z.object({ id: z.string().max(32) }).strict()
 export const RecorderDevices = z
   .array(z.object({ deviceId: z.string().max(512), label: z.string().max(512) }))

@@ -264,6 +264,9 @@ export function startApp({
         store,
         onChange: () => {
           settingsScreen.refresh()
+        },
+        onClip: (samples) => {
+          recording.phoneClip(samples)
         }
       })
       // Not during setup: the wizard owns these choices until it finishes.

@@ -6,7 +6,8 @@ import type { Channels as SharedChannels, RemoteApi, RemoteCommand } from '../sh
 const Channels = {
   remoteCommand: 'remote:command',
   remoteSignalOut: 'remote:signalOut',
-  remoteReport: 'remote:report'
+  remoteReport: 'remote:report',
+  remoteChannelIn: 'remote:channelIn'
 } as const satisfies Partial<typeof SharedChannels>
 
 // Phone connection window preload (S10.2). Security rule 7: named functions only, and the IPC
@@ -22,6 +23,9 @@ const api: RemoteApi = {
   },
   report: (report) => {
     ipcRenderer.send(Channels.remoteReport, report)
+  },
+  channelMessage: (message) => {
+    ipcRenderer.send(Channels.remoteChannelIn, message)
   }
 }
 

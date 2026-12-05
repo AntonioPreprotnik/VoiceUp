@@ -154,6 +154,24 @@ export class SpeechEngine {
     }
   }
 
+  /**
+   * A whole clip at once, from the phone (S12.2): the same VAD as a live recording, fed frame by
+   * frame, so it reports the same events. If the speech runs to the end, the clip's end stops it.
+   */
+  clip(recordingId: string, samples: Float32Array): void {
+    this.start(recordingId)
+    for (
+      let at = 0;
+      at < samples.length && this.recording?.id === recordingId;
+      at += FRAME_SAMPLES
+    ) {
+      const frame = new Float32Array(FRAME_SAMPLES)
+      frame.set(samples.subarray(at, at + FRAME_SAMPLES))
+      this.frame(frame)
+    }
+    this.stop(recordingId)
+  }
+
   /** The user ended it: whatever was said so far counts. */
   stop(recordingId: string): void {
     const { recording } = this

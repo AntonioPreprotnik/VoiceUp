@@ -5,6 +5,7 @@ import { installPermissions } from './permissions'
 
 const RECORDER = { id: 7 }
 const TERMINAL = { id: 8 }
+const REMOTE = { id: 9 }
 
 function request(webContents: unknown, permission: string, mediaTypes?: string[]): boolean[] {
   const answers: boolean[] = []
@@ -23,7 +24,11 @@ function check(webContents: unknown, permission: string): boolean | undefined {
 
 beforeEach(() => {
   resetFakes()
-  installPermissions(fakes.defaultSession as unknown as Session, (id) => id === RECORDER.id)
+  installPermissions(
+    fakes.defaultSession as unknown as Session,
+    (id) => id === RECORDER.id,
+    (id) => id === REMOTE.id
+  )
 })
 
 describe('permission requests (rule 6)', () => {
@@ -53,6 +58,26 @@ describe('permission requests (rule 6)', () => {
       expect(request(RECORDER, permission)).toEqual([false])
     }
   )
+})
+
+describe('screen capture for the phone (S10.2)', () => {
+  it('lets the phone connection window capture video', () => {
+    expect(request(REMOTE, 'display-capture', ['video'])).toEqual([true])
+  })
+
+  it.each([
+    ['the recorder', RECORDER, ['video']],
+    ['the terminal', TERMINAL, ['video']],
+    ['the remote window, with audio', REMOTE, ['audio', 'video']],
+    ['the remote window, audio only', REMOTE, ['audio']],
+    ['the remote window, nothing named', REMOTE, []]
+  ])('denies %s', (_label, webContents, mediaTypes) => {
+    expect(request(webContents, 'display-capture', mediaTypes)).toEqual([false])
+  })
+
+  it('denies the remote window the microphone', () => {
+    expect(request(REMOTE, 'media', ['audio'])).toEqual([false])
+  })
 })
 
 describe('permission checks (rule 6)', () => {

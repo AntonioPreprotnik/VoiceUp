@@ -19,6 +19,7 @@
 <button id="go">Connect</button>
 <button id="clip" disabled>Record a voice clip</button>
 <div id="status">Not connected.</div>
+<video id="screen" autoplay muted playsinline style="max-width:100%;background:#000;display:none"></video>
 <div id="log"></div>
 <script>
 // Phoenix V2 frames by hand, the same wire format VoiceUp's main process speaks.
@@ -48,6 +49,12 @@ function newPeer() {
       stats.forEach((s) => { byId[s.id] = s; if (s.type === "candidate-pair" && s.nominated) pair = s; });
       if (pair) log("route " + byId[pair.localCandidateId]?.candidateType + " to " + byId[pair.remoteCandidateId]?.candidateType);
     }
+  };
+  // The PC's screen (S10.2 video), view-only: nothing goes back.
+  pc.ontrack = ({ streams }) => {
+    const video = $("screen");
+    video.srcObject = streams[0]; video.style.display = "block";
+    video.onresize = () => log("screen " + video.videoWidth + "x" + video.videoHeight);
   };
   pc.ondatachannel = ({ channel }) => {
     channel.onopen = () => { status("Connected: data channel '" + channel.label + "' open."); log("data channel open"); dc = channel; $("clip").disabled = false; };

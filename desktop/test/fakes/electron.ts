@@ -430,6 +430,18 @@ export const net = {
   }
 }
 
+export const desktopCapturer = {
+  getSources(): Promise<{ id: string; display_id: string }[]> {
+    return Promise.resolve([{ id: 'screen:0:0', display_id: '1' }])
+  }
+}
+
+export const webContents = {
+  fromFrame(): undefined {
+    return undefined
+  }
+}
+
 export const session = {
   defaultSession: {
     requestHandler: undefined as
@@ -456,6 +468,13 @@ export const session = {
       handler: (webContents: unknown, permission: string) => boolean
     ): void {
       this.checkHandler = handler
+    },
+    displayMediaHandler: undefined as
+      ((request: { frame: unknown }, callback: (streams: unknown) => void) => void) | undefined,
+    setDisplayMediaRequestHandler(
+      handler: (request: { frame: unknown }, callback: (streams: unknown) => void) => void
+    ): void {
+      this.displayMediaHandler = handler
     }
   }
 }
@@ -496,4 +515,5 @@ export function resetFakes(): void {
   net.fetched = []
   session.defaultSession.requestHandler = undefined
   session.defaultSession.checkHandler = undefined
+  session.defaultSession.displayMediaHandler = undefined
 }

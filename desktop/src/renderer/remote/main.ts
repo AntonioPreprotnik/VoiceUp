@@ -2,8 +2,11 @@ import type { RemoteApi, RemoteCommand } from '../../shared/ipcChannels'
 
 // The hidden phone connection window (S10.2): one RTCPeerConnection and its `voiceup` data channel.
 // Main decides when to start, restart or close; this only runs WebRTC and reports back. Reports
-// carry candidate types, never addresses. Video joins in M8. Messages from the phone go to main
-// unread.
+// carry candidate types, never addresses. Messages from the phone go to main unread. Since M8 it
+// also sends the screen, send-only: main picks the display (TECH_SPEC §9.2b).
+
+/** Decision note S10.1: 720p, 15 fps, H.264 first, 1.5 Mbit/s. */
+const VIDEO = { width: 1280, height: 720, fps: 15, maxBitrate: 1_500_000 }
 
 declare global {
   interface Window {
@@ -22,14 +25,19 @@ interface Peer {
   readonly sessionId: string
   readonly connection: RTCPeerConnection
   readonly channel: RTCDataChannel
+  screen?: MediaStream
 }
 
 let peer: Peer | undefined
 
 function close(): void {
   if (peer === undefined) return
-  const { connection, channel } = peer
+  const { connection, channel, screen } = peer
   peer = undefined
+  // Stops the capture, and Windows' capture indicator with it.
+  screen?.getTracks().forEach((track) => {
+    track.stop()
+  })
   channel.close()
   connection.close()
 }
@@ -76,6 +84,44 @@ function fail(sessionId: string, code: string, error: unknown): void {
   api.report({ kind: 'error', sessionId, code })
 }
 
+/** H.264 first, then VP8, then the rest (decision note S10.1). */
+function preferCodecs(transceiver: RTCRtpTransceiver): void {
+  const codecs = RTCRtpSender.getCapabilities('video')?.codecs ?? []
+  const rank = (mime: string): number => (mime === 'video/H264' ? 0 : mime === 'video/VP8' ? 1 : 2)
+  transceiver.setCodecPreferences([...codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType)))
+}
+
+/** Adds the screen to the connection; without it the data channel still works (voice). */
+async function addScreen(current: Peer): Promise<void> {
+  try {
+    const screen = await navigator.mediaDevices.getDisplayMedia({
+      video: {
+        width: { max: VIDEO.width },
+        height: { max: VIDEO.height },
+        frameRate: { ideal: VIDEO.fps, max: VIDEO.fps }
+      },
+      audio: false
+    })
+    const track = screen.getVideoTracks().at(0)
+    if (peer !== current || track === undefined) {
+      screen.getTracks().forEach((t) => {
+        t.stop()
+      })
+      return
+    }
+    current.screen = screen
+    track.contentHint = 'detail'
+    const transceiver = current.connection.addTransceiver(track, {
+      direction: 'sendonly',
+      streams: [screen],
+      sendEncodings: [{ maxBitrate: VIDEO.maxBitrate }]
+    })
+    preferCodecs(transceiver)
+  } catch (error: unknown) {
+    fail(current.sessionId, 'SCREEN_FAILED', error)
+  }
+}
+
 function start(sessionId: string): void {
   close()
   const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS })
@@ -120,9 +166,11 @@ function start(sessionId: string): void {
       api.channelMessage({ sessionId, data: new Uint8Array(data) })
   }
 
-  sendOffer(current, false).catch((error: unknown) => {
-    fail(sessionId, 'OFFER_FAILED', error)
-  })
+  addScreen(current)
+    .then(() => (peer === current ? sendOffer(current, false) : undefined))
+    .catch((error: unknown) => {
+      fail(sessionId, 'OFFER_FAILED', error)
+    })
 }
 
 async function handleSignal(command: Extract<RemoteCommand, { kind: 'signal' }>): Promise<void> {

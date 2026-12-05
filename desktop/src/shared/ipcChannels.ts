@@ -269,6 +269,8 @@ export type RemoteCommand =
   | { readonly kind: 'start'; readonly sessionId: string }
   | { readonly kind: 'restartIce'; readonly sessionId: string }
   | { readonly kind: 'close'; readonly sessionId: string }
+  /** A message for the phone, already checked against the protocol (S12.3). */
+  | { readonly kind: 'send'; readonly sessionId: string; readonly text: string }
   | {
       readonly kind: 'signal'
       readonly event: 'sdp:answer' | 'ice'

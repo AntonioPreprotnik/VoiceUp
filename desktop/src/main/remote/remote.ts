@@ -3,6 +3,7 @@ import { networkInterfaces } from 'node:os'
 import { clipboard, type BrowserWindow } from 'electron'
 import { phoneServerUrl } from '../../core/remote/address'
 import { ClipIntake, pcmToFloat } from '../../core/remote/clipIntake'
+import { encodeForPhone, type Outgoing } from '../../core/remote/outgoing'
 import {
   initialSession,
   stepSession,
@@ -24,8 +25,11 @@ export interface RemoteOptions {
   readonly store: SettingsStore
   /** Something the settings screen shows changed. */
   readonly onChange: () => void
-  /** A whole, checked voice clip from the phone, as samples for the speech worker (S12.2). */
-  readonly onClip: (samples: Float32Array) => void
+  /**
+   * A whole, checked voice clip from the phone, as samples for the speech worker (S12.2). Returns
+   * null if it was taken, or the code the phone is told, such as BUSY (S12.3).
+   */
+  readonly onClip: (samples: Float32Array) => string | null
 }
 
 export interface Remote {
@@ -149,6 +153,18 @@ export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote
     }
   })
 
+  /** To the phone, checked against the protocol first: nothing malformed ever leaves the PC. */
+  const send = (message: Outgoing): void => {
+    const sessionId = session.sessionId
+    if (sessionId === null || session.phase !== 'connected') return
+    const text = encodeForPhone(message, randomBytes(9).toString('base64url'), Date.now())
+    if (text === null) {
+      log.error(`Phone connection: refused to send an invalid ${message.type}`)
+      return
+    }
+    command({ kind: 'send', sessionId, text })
+  }
+
   // The phone's messages: voice clips only. Anything off the protocol closes the connection.
   on(Channels.remoteChannelIn, RemoteChannelIn, ({ sessionId, data }) => {
     if (sessionId !== session.sessionId) return
@@ -158,9 +174,11 @@ export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote
     switch (result.type) {
       case 'none':
         return
-      case 'clip':
-        onClip(pcmToFloat(result.pcm))
+      case 'clip': {
+        const refused = onClip(pcmToFloat(result.pcm))
+        if (refused !== null) send({ type: 'error', clipId: result.clipId, code: refused })
         return
+      }
       case 'cancelled':
         log.info('Phone: clip cancelled')
         return

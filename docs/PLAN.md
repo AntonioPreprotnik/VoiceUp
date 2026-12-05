@@ -684,7 +684,8 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 - AC: validate size, duration and format; then run the same transcribe → clean → preview → send gate pipeline, tagged as source "phone".
 
-**[ ] S12.3 Arbitration.** As a user, I don't want two voice commands colliding.
+**[x] S12.3 Arbitration.** As a user, I don't want two voice commands colliding.
+- Done 2026-12-05. A second phone clip during a transcription or preview was answered `BUSY` twice while the first still reached Claude (manual test 9.7); the hotkey during a phone clip shows `VOICE_BUSY` (unit tests).
 
 - AC: one recording or transcription at a time across hotkey and phone; the second request gets a "busy" result.
 

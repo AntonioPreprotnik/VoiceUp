@@ -163,6 +163,12 @@ api.onCommand((command) => {
     case 'close':
       if (peer?.sessionId === command.sessionId) close()
       return
+    case 'send':
+      // Dropped if the channel isn't open: the phone asks again, and S12.4 resends the state.
+      if (peer?.sessionId === command.sessionId && peer.channel.readyState === 'open') {
+        peer.channel.send(command.text)
+      }
+      return
     case 'signal': {
       const sessionId = peer?.sessionId
       handleSignal(command).catch((error: unknown) => {

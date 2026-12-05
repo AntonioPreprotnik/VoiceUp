@@ -98,6 +98,7 @@ TECH_SPEC §6.6 lists every failure and its automated test. These need the real 
 - [ ] **9.3** Turn the phone's Wi-Fi off, then on again within 5 s. Within 10 s of it coming back, the page says the channel is open again, or tap **Connect** once and it does. Write down which.
 - [x] **9.5** The phone app instead of the page: install it (`./gradlew installDebug` in `android/`), enter the address and PC ID from Settings and tap **Save**. Within a few seconds it says **Connected to your PC** (S11.3). Switch to another app and back: it says connected again within a few seconds.
 - [x] **9.6** Voice from the phone without the phone app (S12.2): open `http://127.0.0.1:4000/phone-test` in a browser on the PC itself, type the PC ID, tap **Connect**, then **Record a voice clip**, say a short command and tap **Stop and send**. VoiceUp shows the preview and types the command into Claude, as with the hotkey; `main.log` has `Phone: clip of … ms` and `Sending phone voice`.
+- [x] **9.7** Two at once (S12.3): on the page from 9.6, send a clip, then a second one while the first is still being transcribed or previewed. The page logs `"code":"BUSY"` from the PC for the second, the first still reaches Claude, and `main.log` has `Phone: busy, clip refused`.
 - [ ] **9.4** Turn **Phone connection** off: the page shows the channel closed, and Settings says **Off**.
 
 ## Results

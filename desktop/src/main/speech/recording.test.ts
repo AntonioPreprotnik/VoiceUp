@@ -710,7 +710,7 @@ describe('a phone clip (S12.2)', () => {
   const samples = new Float32Array(16000)
 
   it('goes to the worker whole, without opening the microphone', () => {
-    expect(controller.phoneClip(samples)).toBe(true)
+    expect(controller.phoneClip(samples)).toEqual({ taken: true })
     expect(controller.source).toBe('phone')
     expect(toWorker).toEqual([{ type: 'clip', recordingId: 'r1', samples }])
     expect(overlay.recordingStarted).toHaveBeenCalledOnce()
@@ -754,32 +754,32 @@ describe('a phone clip (S12.2)', () => {
     expect(toRecorder).toEqual([])
   })
 
-  it('is dropped while anything else is under way', () => {
+  it('is answered busy while a hotkey recording is under way (S12.3)', () => {
     controller.press()
-    expect(controller.phoneClip(samples)).toBe(false)
+    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'BUSY' })
     expect(controller.source).toBe('hotkey')
     expect(toWorker).toEqual([{ type: 'start', recordingId: 'r1' }])
   })
 
-  it('is dropped while a transcript waits to be sent or retried', () => {
+  it('is answered busy while a transcript waits to be sent or retried', () => {
     previewSettings = { previewMs: 300, alwaysConfirm: false }
     controller.phoneClip(samples)
     controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
     controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
-    expect(controller.phoneClip(samples)).toBe(false)
+    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'BUSY' })
     escape.held?.()
     delivery.holding = true
-    expect(controller.phoneClip(samples)).toBe(false)
+    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'BUSY' })
     expect(toWorker.filter((c) => c.type === 'clip')).toHaveLength(1)
   })
 
   it('obeys the same blocks as the hotkey', () => {
     voiceBlock = 'HOOKS_BLOCKED'
-    expect(controller.phoneClip(samples)).toBe(false)
+    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'HOOKS_BLOCKED' })
     expect(overlay.failed).toHaveBeenCalledWith('HOOKS_BLOCKED')
     voiceBlock = null
     workerRunning = false
-    expect(controller.phoneClip(samples)).toBe(false)
+    expect(controller.phoneClip(samples)).toEqual({ taken: false, code: 'WORKER_CRASHED' })
     expect(overlay.failed).toHaveBeenCalledWith('WORKER_CRASHED')
     expect(toWorker).toEqual([])
   })
@@ -791,5 +791,36 @@ describe('a phone clip (S12.2)', () => {
     controller.press()
     expect(controller.source).toBe('hotkey')
     expect(toRecorder).toEqual([[Channels.recorderStart, { recordingId: 'r2', deviceId: null }]])
+  })
+
+  it('answers the hotkey busy while it is on its way through, and keeps going (S12.3)', () => {
+    controller.phoneClip(samples)
+    controller.press()
+    expect(overlay.failed).toHaveBeenCalledWith('VOICE_BUSY')
+    expect(toWorker).toEqual([{ type: 'clip', recordingId: 'r1', samples }])
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
+    controller.press()
+    expect(toWorker).toHaveLength(1)
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
+    expect(deliver).toHaveBeenCalledWith('hello')
+  })
+
+  it('can still be cancelled with Esc on the PC', () => {
+    controller.phoneClip(samples)
+    escape.held?.()
+    expect(toWorker.at(-1)).toEqual({ type: 'cancel', recordingId: 'r1' })
+    expect(overlay.cancelled).toHaveBeenCalledOnce()
+    expect(toRecorder).toEqual([])
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('lets the hotkey send a phone preview now', () => {
+    previewSettings = { previewMs: 300, alwaysConfirm: false }
+    controller.phoneClip(samples)
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
+    controller.press()
+    expect(overlay.failed).not.toHaveBeenCalledWith('VOICE_BUSY')
   })
 })

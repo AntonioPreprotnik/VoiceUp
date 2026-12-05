@@ -647,7 +647,8 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 - AC: CameraX + ML Kit barcode scanning; 6-digit confirmation (S9.3); keys stored in Android Keystore.
 - AC: the app exports nothing that starts a session; a `voiceup://pair` link only opens this screen (S9.1).
 
-**[ ] S11.3 Connect and view.** As a user, I want to watch my desktop.
+**[x] S11.3 Connect and view.** As a user, I want to watch my desktop.
+- Done 2026-12-05 for M7 (connection and data channel; video waits for M8). On Antonio's Honor 600 Pro over home Wi-Fi: "Connected to your PC" about 4 s after Save, route host to host over UDP; back from the home screen, the data channel opened again 0.3 s after the app returned (manual test 9.5).
 
 - AC (M7, connection only, 2026-11-30): signaling client to the PC's server (OkHttp, `ws://` on the home network) and the `voiceup` data channel. Until it exists, `server/` serves a stand-in page at `/phone-test` in dev.
 - AC: signaling client over WSS (OkHttp); WebRTC via `io.getstream:stream-webrtc-android` (pinned version), since Google no longer publishes Android WebRTC builds.

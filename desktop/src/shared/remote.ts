@@ -72,3 +72,116 @@ export const PeerReport = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('error'), sessionId: SessionId, code: z.string().max(64) }).strict()
 ])
 export type PeerReport = z.infer<typeof PeerReport>
+
+// The data-channel messages (TECH_SPEC §9.1, protocol/). Flat JSON: the envelope
+// { v, type, id, ts } plus the type's own fields. Anything else is rejected, and the
+// PC closes the channel. Phone → PC carries voice only: nothing here can move the
+// mouse, type keys or run anything (view-only by construction).
+
+export const PROTOCOL_VERSION = 1
+/** 60 s of 16 kHz mono 16-bit PCM. */
+export const MAX_CLIP_BYTES = 1_920_000
+
+const MessageId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)
+const envelope = {
+  v: z.literal(PROTOCOL_VERSION),
+  id: MessageId,
+  ts: z.number().int().min(0)
+}
+
+export const VoiceClipBegin = z
+  .object({
+    ...envelope,
+    type: z.literal('voiceClip.begin'),
+    clipId: MessageId,
+    sampleRate: z.literal(16_000),
+    format: z.literal('pcm_s16le'),
+    bytes: z.number().int().min(1).max(MAX_CLIP_BYTES)
+  })
+  .strict()
+
+export const VoiceClipEnd = z
+  .object({
+    ...envelope,
+    type: z.literal('voiceClip.end'),
+    clipId: MessageId,
+    sha256: z.string().regex(/^[0-9a-f]{64}$/)
+  })
+  .strict()
+
+export const Cancel = z
+  .object({ ...envelope, type: z.literal('cancel'), clipId: MessageId })
+  .strict()
+
+/** Claude's state as the PC's reducer names it (core/state/reducer.ts). */
+export const RemoteClaudeState = z.enum([
+  'starting',
+  'idle',
+  'busy',
+  'awaitingPermission',
+  'awaitingInput',
+  'exited',
+  'unknown'
+])
+
+export const StateMessage = z
+  .object({
+    ...envelope,
+    type: z.literal('state'),
+    state: RemoteClaudeState,
+    queueLength: z.number().int().min(0).max(10)
+  })
+  .strict()
+
+export const TranscriptPreview = z
+  .object({
+    ...envelope,
+    type: z.literal('transcriptPreview'),
+    clipId: MessageId,
+    text: z.string().max(4000),
+    countdownMs: z.number().int().min(0).max(10_000)
+  })
+  .strict()
+
+export const ResultMessage = z
+  .object({
+    ...envelope,
+    type: z.literal('result'),
+    clipId: MessageId,
+    outcome: z.enum(['sent', 'queued', 'blocked', 'cancelled']),
+    reason: z.string().max(200).optional()
+  })
+  .strict()
+
+export const ErrorMessage = z
+  .object({
+    ...envelope,
+    type: z.literal('error'),
+    clipId: MessageId.optional(),
+    code: z.string().regex(/^[A-Z][A-Z0-9_]{1,47}$/)
+  })
+  .strict()
+
+/** What the phone may send. */
+export const PhoneMessage = z.discriminatedUnion('type', [VoiceClipBegin, VoiceClipEnd, Cancel])
+export type PhoneMessage = z.infer<typeof PhoneMessage>
+
+/** What the PC sends. */
+export const PcMessage = z.discriminatedUnion('type', [
+  StateMessage,
+  TranscriptPreview,
+  ResultMessage,
+  ErrorMessage
+])
+export type PcMessage = z.infer<typeof PcMessage>
+
+/** Each message type with its schema, as the files in protocol/schemas/ name them. */
+export const PROTOCOL_SCHEMAS = {
+  'voiceClip.begin': VoiceClipBegin,
+  'voiceClip.end': VoiceClipEnd,
+  cancel: Cancel,
+  state: StateMessage,
+  transcriptPreview: TranscriptPreview,
+  result: ResultMessage,
+  error: ErrorMessage
+} as const

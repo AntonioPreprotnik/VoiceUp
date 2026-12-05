@@ -5,7 +5,7 @@ VoiceUp's phone app (Kotlin, Jetpack Compose). Spec: `docs/TECH_SPEC.md` §9.6; 
 Since 2026-11-30 it's built for Antonio's own use on his home network: a debug APK, set up once with the server address and the PC's ID. Pairing, Keystore keys, the signed release APK and distribution are deferred (PLAN.md, Milestones). Don't add them back without a story.
 
 ## Commands (inside `android/`)
-- `./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug`: everything CI runs. Lint warnings fail the build.
+- `./gradlew ktlintCheck detekt testDebugUnitTest lintDebug assembleDebug`: everything CI runs. Lint warnings fail the build, except the "newer version available" checks (versions are pinned on purpose).
 - `./gradlew ktlintFormat`: fix formatting.
 - `./gradlew installDebug`: install on the phone connected through `adb` (USB or wireless debugging).
 

@@ -3,8 +3,10 @@ package com.antoniopreprotnik.voiceup.rtc
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.antoniopreprotnik.voiceup.protocol.Frame
 import com.antoniopreprotnik.voiceup.settings.ConnectionSettings
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -38,10 +40,28 @@ class PhoneLink(
     private val mutableStatus = MutableStateFlow(ConnectionStatus.NO_SERVER)
     val status: StateFlow<ConnectionStatus> = mutableStatus.asStateFlow()
 
+    @Volatile private var events: Channel<LinkEvent>? = null
+
+    /** Sends a clip's frames through the loop; false if not connected or the channel refused it. */
+    suspend fun sendClip(frames: List<Frame>): Boolean {
+        val loop = events ?: return false
+        val sent = CompletableDeferred<Boolean>()
+        if (loop.trySend(LinkEvent.SendClip(frames, sent)).isFailure) return false
+        return sent.await()
+    }
+
+    /** A message id or clip id: 16 random hex digits after [prefix], as the protocol allows. */
+    fun newId(prefix: String): String {
+        val bytes = ByteArray(ID_BYTES)
+        random.nextBytes(bytes)
+        return prefix + "_" + bytes.joinToString("") { "%02x".format(it) }
+    }
+
     /** Connects and keeps connecting until cancelled. */
     suspend fun run(settings: ConnectionSettings): Unit =
         coroutineScope {
             val events = Channel<LinkEvent>(Channel.UNLIMITED)
+            this@PhoneLink.events = events
             val loop = Loop(this, settings, events)
             val ticker =
                 launch {
@@ -57,6 +77,12 @@ class PhoneLink(
                     mutableStatus.value = loop.policy.status
                 }
             } finally {
+                this@PhoneLink.events = null
+                // A clip still waiting will never be sent.
+                while (true) {
+                    val left = events.tryReceive().getOrNull() ?: break
+                    if (left is LinkEvent.SendClip) left.sent.complete(false)
+                }
                 ticker.cancel()
                 loop.close()
                 mutableStatus.value = ConnectionStatus.NO_SERVER
@@ -111,6 +137,17 @@ class PhoneLink(
                     incoming(event.signal)
                 }
 
+                is LinkEvent.Outgoing, is LinkEvent.PeerState, is LinkEvent.Channel, is LinkEvent.SendClip -> {
+                    fromPeer(event, now)
+                }
+            }
+        }
+
+        private fun fromPeer(
+            event: LinkEvent,
+            now: Long,
+        ) {
+            when (event) {
                 is LinkEvent.Outgoing -> {
                     if (peer.isCurrent(event.generation)) socket?.push(event.signal)
                 }
@@ -122,6 +159,12 @@ class PhoneLink(
                 is LinkEvent.Channel -> {
                     if (peer.isCurrent(event.generation) && !event.open) policy.onPeerDown(now)
                 }
+
+                is LinkEvent.SendClip -> {
+                    event.sent.complete(peer.send(event.frames))
+                }
+
+                else -> {}
             }
         }
 
@@ -205,6 +248,7 @@ class PhoneLink(
         const val TICK_MS = 1_000L
         const val HEARTBEAT_MS = 30_000L
         const val SESSION_ID_BYTES = 16
+        const val ID_BYTES = 8
         const val MAX_LOGGED = 64
     }
 }

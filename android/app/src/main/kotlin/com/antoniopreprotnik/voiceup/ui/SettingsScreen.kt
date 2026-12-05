@@ -24,13 +24,17 @@ import com.antoniopreprotnik.voiceup.settings.ConnectionSettings
 import com.antoniopreprotnik.voiceup.settings.ConnectionSettingsValidator
 import com.antoniopreprotnik.voiceup.settings.SettingsError
 
-/** One-time setup: the server address and the PC's ID, shown in VoiceUp on the PC. */
+/**
+ * The connection status, then [voice] (the mic button, S11.4) once set up, then the one-time setup:
+ * the server address and the PC's ID, shown in VoiceUp on the PC.
+ */
 @Composable
 fun SettingsScreen(
     saved: ConnectionSettings?,
     connection: ConnectionStatus,
     onSave: (ConnectionSettings) -> Unit,
     modifier: Modifier = Modifier,
+    voice: @Composable () -> Unit = {},
 ) {
     var serverUrl by remember { mutableStateOf("") }
     var pcId by remember { mutableStateOf("") }
@@ -53,6 +57,7 @@ fun SettingsScreen(
             if (saved == null) "Not set up yet: enter the details from VoiceUp on the PC." else statusText(connection),
             style = MaterialTheme.typography.titleMedium,
         )
+        if (saved != null) voice()
         SettingField(
             value = serverUrl,
             onValueChange = {

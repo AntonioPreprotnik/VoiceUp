@@ -27,6 +27,9 @@ android {
     lint {
         warningsAsErrors = true
         abortOnError = true
+        // Versions are pinned on purpose (libs.versions.toml); these checks
+        // would turn CI red whenever Google ships a new release.
+        disable += setOf("GradleDependency", "NewerVersionAvailable")
     }
 
     buildFeatures {

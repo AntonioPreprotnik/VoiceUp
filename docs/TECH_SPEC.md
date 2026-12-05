@@ -665,6 +665,10 @@ Home-network version (S8.2, 2026-11-30): the server runs on the PC (`server/`, `
 
 Main (`main/remote/`) holds the signaling socket: it joins `pc:<pcId>` as `role=pc`, sends a heartbeat every 30 s and reconnects after 1, 2, 4 s, then every 8 s. Every message in and out is checked against §9.2 (`shared/remote.ts`). The decisions are pure (`core/remote/session.ts`): a `session:request` starts a peer and the PC sends the offer; `disconnected` or `failed` after connecting gets an ICE restart; a session that isn't connected 10 s after it started or dropped is closed, and the phone asks again. A connected peer survives the signaling server going away. The hidden remote window runs only `RTCPeerConnection` (Google's public STUN, no relay) and the ordered, reliable `voiceup` data channel, and reports state, the candidate types of the route and errors. The PC ID is 128 random bits made once and saved in settings. The settings screen shows it, with the address the phone types in (this PC's private IPv4 address and the server's port).
 
+### 9.2b Desktop video (S10.1)
+
+Measured in `docs/decisions/S10.1-capture.md`. The hidden `remote` window calls `getDisplayMedia`; main answers it with `session.setDisplayMediaRequestHandler` and a `desktopCapturer` screen source (one per display, picked in main). Defaults: 1280×720, 15 fps, max bitrate 1.5 Mbit/s through `RTCRtpSender.setParameters` (setting 0.5–2.5 Mbit/s, S10.3), `contentHint = 'detail'`, H.264 preferred and VP8 next through `setCodecPreferences`. Cost on Antonio's PC: at most 4.3 % CPU for the app, 6.7 % for the machine; 65–160 kbit/s while nothing moves.
+
 ### 9.3 Pairing
 
 1. PC shows a QR code: `voiceup://pair?s=<server>&pc=<pcDeviceId>&pk=<pcPublicKey, base64url>&n=<128-bit nonce>&exp=<unix>`, valid 2 minutes.

@@ -9,3 +9,4 @@ desktop/resources/models/
 smoke.json
 test-results/
 playwright-report/
+spikes/S10.1/results*.jsonl

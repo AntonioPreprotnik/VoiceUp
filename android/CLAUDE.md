@@ -17,6 +17,7 @@ Needs JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`, platform `androi
 - `settings/`: `ConnectionSettingsValidator` (pure, unit-tested; same `pc_id` rule as the server), `SettingsStore` (DataStore).
 - `rtc/`: the connection to the PC (S11.3). `PhoenixFrame`, `Signal` and `ConnectionPolicy` are pure and unit-tested; `SignalingSocket`, `PhonePeer` and `PhoneLink` wrap OkHttp and WebRTC around them. `PhoneLink.run` is one loop: every callback becomes a `LinkEvent`, so nothing races. It runs while the activity is started.
 - `audio/`: voice commands (S11.4). `Endpointer` (when the user stopped talking) and `VoiceController` (the mic button's states) are pure and unit-tested; `VoiceRecorder` wraps `AudioRecord`. `protocol/ClipFrames.kt` splits a clip into the messages the PC expects.
+- `feedback/`: `PcFeed` (pure, unit-tested) holds what the PC reported: Claude's state and the last command's progress (S11.5).
 - `ui/`: Compose screens. Logic that can be tested without Android goes in plain Kotlin classes with JUnit tests.
 
 ## Rules

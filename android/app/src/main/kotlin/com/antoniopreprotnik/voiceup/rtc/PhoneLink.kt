@@ -3,7 +3,9 @@ package com.antoniopreprotnik.voiceup.rtc
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.antoniopreprotnik.voiceup.feedback.PcFeed
 import com.antoniopreprotnik.voiceup.protocol.Frame
+import com.antoniopreprotnik.voiceup.protocol.parsePcMessage
 import com.antoniopreprotnik.voiceup.settings.ConnectionSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -14,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.webrtc.PeerConnection.PeerConnectionState
@@ -40,14 +43,24 @@ class PhoneLink(
     private val mutableStatus = MutableStateFlow(ConnectionStatus.NO_SERVER)
     val status: StateFlow<ConnectionStatus> = mutableStatus.asStateFlow()
 
+    private val mutableFeed = MutableStateFlow(PcFeed())
+
+    /** Claude's state and the last command, as the PC reported them (S11.5). */
+    val feed: StateFlow<PcFeed> = mutableFeed.asStateFlow()
+
     @Volatile private var events: Channel<LinkEvent>? = null
 
-    /** Sends a clip's frames through the loop; false if not connected or the channel refused it. */
-    suspend fun sendClip(frames: List<Frame>): Boolean {
+    /** Sends frames through the loop; false if not connected or the channel refused them. */
+    suspend fun send(frames: List<Frame>): Boolean {
         val loop = events ?: return false
         val sent = CompletableDeferred<Boolean>()
-        if (loop.trySend(LinkEvent.SendClip(frames, sent)).isFailure) return false
+        if (loop.trySend(LinkEvent.Send(frames, sent)).isFailure) return false
         return sent.await()
+    }
+
+    /** A clip went out: the feed follows it from here. */
+    fun clipSent(clipId: String) {
+        mutableFeed.update { it.sent(clipId) }
     }
 
     /** A message id or clip id: 16 random hex digits after [prefix], as the protocol allows. */
@@ -81,8 +94,9 @@ class PhoneLink(
                 // A clip still waiting will never be sent.
                 while (true) {
                     val left = events.tryReceive().getOrNull() ?: break
-                    if (left is LinkEvent.SendClip) left.sent.complete(false)
+                    if (left is LinkEvent.Send) left.sent.complete(false)
                 }
+                mutableFeed.update { it.disconnected() }
                 ticker.cancel()
                 loop.close()
                 mutableStatus.value = ConnectionStatus.NO_SERVER
@@ -137,7 +151,9 @@ class PhoneLink(
                     incoming(event.signal)
                 }
 
-                is LinkEvent.Outgoing, is LinkEvent.PeerState, is LinkEvent.Channel, is LinkEvent.SendClip -> {
+                is LinkEvent.Outgoing, is LinkEvent.PeerState, is LinkEvent.Channel,
+                is LinkEvent.Send, is LinkEvent.Message,
+                -> {
                     fromPeer(event, now)
                 }
             }
@@ -157,11 +173,22 @@ class PhoneLink(
                 }
 
                 is LinkEvent.Channel -> {
-                    if (peer.isCurrent(event.generation) && !event.open) policy.onPeerDown(now)
+                    if (peer.isCurrent(event.generation) && !event.open) {
+                        policy.onPeerDown(now)
+                        mutableFeed.update { it.disconnected() }
+                    }
                 }
 
-                is LinkEvent.SendClip -> {
+                is LinkEvent.Send -> {
                     event.sent.complete(peer.send(event.frames))
+                }
+
+                is LinkEvent.Message -> {
+                    // Anything off the protocol is dropped; the PC's next state makes up for it.
+                    val message = parsePcMessage(event.text)
+                    if (peer.isCurrent(event.generation) && message != null) {
+                        mutableFeed.update { it.on(message, SystemClock.elapsedRealtime()) }
+                    }
                 }
 
                 else -> {}

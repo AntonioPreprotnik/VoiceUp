@@ -130,8 +130,14 @@ class PhonePeer(
                         }
                     }
 
-                    // Voice messages arrive with E12.
-                    override fun onMessage(buffer: DataChannel.Buffer) = Unit
+                    // The PC sends only JSON text (TECH_SPEC §9.1); the loop checks it.
+                    override fun onMessage(buffer: DataChannel.Buffer) {
+                        val size = buffer.data.remaining()
+                        if (buffer.binary || size > MAX_MESSAGE) return
+                        val bytes = ByteArray(size)
+                        buffer.data.get(bytes)
+                        onEvent(LinkEvent.Message(mine, bytes.decodeToString()))
+                    }
                 },
             )
         }
@@ -161,6 +167,7 @@ class PhonePeer(
     private companion object {
         const val TAG = "VoiceUpPeer"
         const val CHANNEL_LABEL = "voiceup"
+        const val MAX_MESSAGE = 8_192
 
         // Home network for now (PLAN.md, 2026-11-30): public STUN only, no relay (decision note S8.1).
         val ICE_SERVERS =

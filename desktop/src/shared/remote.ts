@@ -160,7 +160,8 @@ export const TranscriptPreview = z
     type: z.literal('transcriptPreview'),
     clipId: MessageId,
     text: z.string().max(4000),
-    countdownMs: z.number().int().min(0).max(10_000)
+    /** Null: the preview waits for the user to confirm (always-confirm setting). */
+    countdownMs: z.number().int().min(0).max(15_000).nullable()
   })
   .strict()
 

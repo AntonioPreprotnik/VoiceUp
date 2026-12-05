@@ -1,4 +1,5 @@
 import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
+import type { DeliveryOutcome } from '../../core/delivery/delivery'
 import type { MessageCode } from '../../core/messages'
 import { PreviewWindow, type PreviewSettings } from '../../core/preview'
 import { transcribeTimeoutMs, type RecordingToggle } from '../../core/recordingToggle'
@@ -32,9 +33,11 @@ export interface RecordingOptions {
   /** Takes the text once the user lets it through, and holds one that was blocked. */
   readonly delivery: {
     readonly holding: boolean
-    deliver(text: string): void
+    deliver(text: string): DeliveryOutcome
     retry(): void
   }
+  /** Feedback for a phone clip; nothing is reported for a hotkey recording. */
+  readonly phone?: PhoneFeedback
   /** Esc, held only while there is something to cancel (TECH_SPEC §4.4). */
   readonly escape: { hold(onPress: () => void): void; release(): void }
   /**
@@ -51,6 +54,17 @@ export interface RecordingOptions {
 export type { VoiceSource } from '../../core/voiceArbiter'
 
 /** What became of a phone clip: taken, or the code the phone is told (S12.3). */
+/** What the phone is told about its own command (S12.4), the moment each thing happens. */
+export interface PhoneFeedback {
+  preview(clipId: string, text: string, countdownMs: number | null): void
+  result(
+    clipId: string,
+    outcome: 'sent' | 'queued' | 'blocked' | 'cancelled',
+    reason?: string
+  ): void
+  failed(clipId: string, code: string): void
+}
+
 export type PhoneClipResult =
   { readonly taken: true } | { readonly taken: false; readonly code: MessageCode | 'BUSY' }
 
@@ -59,6 +73,8 @@ export class RecordingController {
   private transcribeTimer: ReturnType<typeof setTimeout> | undefined
   private clipMs = 0
   private sourceNow: VoiceSource = 'hotkey'
+  /** The phone clip under way, from its arrival to its result. */
+  private phoneClipId: string | undefined
   private readonly preview: PreviewWindow
 
   constructor(private readonly options: RecordingOptions) {
@@ -69,12 +85,16 @@ export class RecordingController {
         log.info(`Sending ${this.sourceNow} voice`)
         options.overlay.finished()
         options.escape.release()
-        options.delivery.deliver(text)
+        const outcome = options.delivery.deliver(text)
+        if (outcome.kind === 'tooLong') this.phoneFailed('TRANSCRIPT_TOO_LONG')
+        else if (outcome.kind === 'blocked') this.phoneResult('blocked', outcome.reason)
+        else this.phoneResult(outcome.kind)
       },
       onCancel: () => {
         log.info('Preview cancelled')
         options.overlay.cancelled()
         options.escape.release()
+        this.phoneResult('cancelled')
       }
     })
     ipcMain.on(Channels.recorderError, (event: IpcMainEvent, raw: unknown) => {
@@ -147,7 +167,7 @@ export class RecordingController {
    * events, transcript cleanup, preview and send gate. Only when nothing else is under way; S12.3
    * answers the phone with "busy". Returns whether the clip was taken.
    */
-  phoneClip(samples: Float32Array): PhoneClipResult {
+  phoneClip(clipId: string, samples: Float32Array): PhoneClipResult {
     const { toggle, sendToWorker, overlay, escape, workerRunning } = this.options
     if (arbitrate('phone', this.activity()) === 'busy') {
       log.info('Phone: busy, clip refused')
@@ -167,6 +187,7 @@ export class RecordingController {
     const command = toggle.press()
     if (command.type !== 'start') return { taken: false, code: 'BUSY' }
     this.sourceNow = 'phone'
+    this.phoneClipId = clipId
     log.info(`Phone: clip of ${String(Math.round(samples.length / 16))} ms`)
     overlay.recordingStarted()
     escape.hold(() => {
@@ -174,6 +195,11 @@ export class RecordingController {
     })
     sendToWorker({ type: 'clip', recordingId: command.recordingId, samples })
     return { taken: true }
+  }
+
+  /** The phone's own cancel, for the clip it names only (S12.4). */
+  cancelPhone(clipId: string): void {
+    if (this.phoneClipId === clipId) this.cancel()
   }
 
   /** Esc, or the worker restarting: like pressing the hotkey again, but only ever cancels. */
@@ -187,6 +213,7 @@ export class RecordingController {
     log.info(`Cancelled a ${this.sourceNow} recording`)
     this.options.sendToWorker(command)
     this.endCancelled(command.recordingId)
+    this.phoneResult('cancelled')
   }
 
   private activity(): Parameters<typeof arbitrate>[1] {
@@ -238,6 +265,7 @@ export class RecordingController {
       this.clearTimer()
       overlay.failed(event.code)
       this.options.escape.release()
+      this.phoneFailed(event.code)
     }
     if (event.type === 'speechEnd' || event.type === 'error') this.stopMic(recordingId)
   }
@@ -250,17 +278,24 @@ export class RecordingController {
       log.info('TRANSCRIPT_DROPPED: nothing usable in the transcript')
       overlay.failed('TRANSCRIPT_DROPPED')
       escape.release()
+      this.phoneFailed('TRANSCRIPT_DROPPED')
       return
     }
     const divert = this.options.divert?.() ?? null
     if (divert !== null) {
       overlay.finished()
       escape.release()
+      // The wizard's microphone test took it, so nothing reaches Claude.
+      this.phoneResult('cancelled')
       divert(text)
       return
     }
+    const clipId = this.phoneClipId
     const started = this.preview.start(text, previewSettings())
-    if (started.kind === 'showing') overlay.preview(text, started.countdownMs)
+    if (started.kind === 'showing') {
+      overlay.preview(text, started.countdownMs)
+      if (clipId !== undefined) this.options.phone?.preview(clipId, text, started.countdownMs)
+    }
   }
 
   /** Kills the worker if it never answers, since a stuck decode can't be cancelled (§5.3). */
@@ -288,6 +323,22 @@ export class RecordingController {
     this.stopMic(recordingId)
     this.options.overlay.failed(code)
     this.options.escape.release()
+    this.phoneFailed(code)
+  }
+
+  /** Ends the phone clip under way with this outcome, if there is one. */
+  private phoneResult(outcome: 'sent' | 'queued' | 'blocked' | 'cancelled', reason?: string): void {
+    const clipId = this.phoneClipId
+    if (clipId === undefined) return
+    this.phoneClipId = undefined
+    this.options.phone?.result(clipId, outcome, reason)
+  }
+
+  private phoneFailed(code: string): void {
+    const clipId = this.phoneClipId
+    if (clipId === undefined) return
+    this.phoneClipId = undefined
+    this.options.phone?.failed(clipId, code)
   }
 
   private onRecorderError(recordingId: string, code: MessageCode): void {

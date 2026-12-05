@@ -13,7 +13,8 @@ import {
 } from '../../core/remote/session'
 import { RemoteChannelIn, RemoteReport, RemoteSignalOut } from '../../shared/ipc'
 import { Channels, type RemoteCommand, type RemoteView } from '../../shared/ipcChannels'
-import type { Signal } from '../../shared/remote'
+import type { RemoteClaudeState, Signal } from '../../shared/remote'
+import type { z } from 'zod'
 import type { Settings } from '../../shared/settings'
 import { on } from '../ipc/terminal'
 import { log } from '../log'
@@ -29,12 +30,23 @@ export interface RemoteOptions {
    * A whole, checked voice clip from the phone, as samples for the speech worker (S12.2). Returns
    * null if it was taken, or the code the phone is told, such as BUSY (S12.3).
    */
-  readonly onClip: (samples: Float32Array) => string | null
+  readonly onClip: (clipId: string, samples: Float32Array) => string | null
+  /** The phone cancelled a clip it already sent (S12.4). */
+  readonly onCancel: (clipId: string) => void
+  /** Claude's state and queue length, as the phone sees them (S12.4). */
+  readonly claudeState: () => {
+    readonly state: z.infer<typeof RemoteClaudeState>
+    readonly queueLength: number
+  }
 }
 
 export interface Remote {
   view(): RemoteView
   copyPcId(): void
+  /** To the phone, if connected; dropped otherwise. */
+  send(message: Outgoing): void
+  /** Sends Claude's state if it changed since the phone last heard it. */
+  publishState(): void
 }
 
 /** 128 random bits in unpadded base64url: 22 characters, as the server requires. */
@@ -51,7 +63,15 @@ function addresses(): { address: string; family: string; internal: boolean }[] {
  * window holds the WebRTC peer and its data channel. Main decides (core/remote/session.ts) and the
  * window only does what it's told, so nothing the page or the server sends is trusted unchecked.
  */
-export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote {
+export function createRemote({
+  store,
+  onChange,
+  onClip,
+  onCancel,
+  claudeState
+}: RemoteOptions): Remote {
+  /** The state the phone last heard, so each connection starts with one and repeats are skipped. */
+  let lastState: string | undefined
   let session: SessionState = initialSession
   let signaling: Signaling | undefined
   let signalingStatus: SignalingStatus | 'off' = 'off'
@@ -102,6 +122,28 @@ export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote
     }
   }
 
+  /** To the phone, checked against the protocol first: nothing malformed ever leaves the PC. */
+  const send = (message: Outgoing): void => {
+    const sessionId = session.sessionId
+    if (sessionId === null || session.phase !== 'connected') return
+    const text = encodeForPhone(message, randomBytes(9).toString('base64url'), Date.now())
+    if (text === null) {
+      log.error(`Phone connection: refused to send an invalid ${message.type}`)
+      return
+    }
+    command({ kind: 'send', sessionId, text })
+  }
+  const publishState = (): void => {
+    if (session.phase !== 'connected') return
+    const { state, queueLength } = claudeState()
+    // The protocol caps the length at 10, which is also the queue's own most.
+    const message = { type: 'state', state, queueLength: Math.min(queueLength, 10) } as const
+    const key = `${state}:${String(message.queueLength)}`
+    if (key === lastState) return
+    lastState = key
+    send(message)
+  }
+
   const dispatch = (event: SessionEvent): void => {
     const before = session.phase
     const step = stepSession(session, event)
@@ -140,6 +182,9 @@ export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote
       case 'channel':
         log.info(`Phone connection: data channel ${report.open ? 'open' : 'closed'}`)
         intake.reset()
+        // Each opened channel hears Claude's state at once; the peer can connect before it opens.
+        lastState = undefined
+        if (report.open) publishState()
         return
       case 'route':
         // Candidate types only (host, srflx, prflx, relay): never an address.
@@ -153,18 +198,6 @@ export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote
     }
   })
 
-  /** To the phone, checked against the protocol first: nothing malformed ever leaves the PC. */
-  const send = (message: Outgoing): void => {
-    const sessionId = session.sessionId
-    if (sessionId === null || session.phase !== 'connected') return
-    const text = encodeForPhone(message, randomBytes(9).toString('base64url'), Date.now())
-    if (text === null) {
-      log.error(`Phone connection: refused to send an invalid ${message.type}`)
-      return
-    }
-    command({ kind: 'send', sessionId, text })
-  }
-
   // The phone's messages: voice clips only. Anything off the protocol closes the connection.
   on(Channels.remoteChannelIn, RemoteChannelIn, ({ sessionId, data }) => {
     if (sessionId !== session.sessionId) return
@@ -175,12 +208,13 @@ export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote
       case 'none':
         return
       case 'clip': {
-        const refused = onClip(pcmToFloat(result.pcm))
+        const refused = onClip(result.clipId, pcmToFloat(result.pcm))
         if (refused !== null) send({ type: 'error', clipId: result.clipId, code: refused })
         return
       }
       case 'cancelled':
         log.info('Phone: clip cancelled')
+        onCancel(result.clipId)
         return
       case 'reject':
         log.warn(`Phone connection: ${result.code}, closing the connection`)
@@ -245,6 +279,8 @@ export function createRemote({ store, onChange, onClip }: RemoteOptions): Remote
   apply(store.current, null)
 
   return {
+    send,
+    publishState,
     view: () => {
       const { pcId, serverUrl, enabled } = store.current.remote
       const status: RemoteView['status'] = !enabled

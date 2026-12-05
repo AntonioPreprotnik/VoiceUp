@@ -72,7 +72,7 @@ afterEach(() => {
 
 describe('while Claude works', () => {
   it('queues the text, writes nothing, and says so', () => {
-    delivery.deliver('first')
+    expect(delivery.deliver('first')).toEqual({ kind: 'queued' })
     expect(queuedTexts()).toEqual(['first'])
     expect(written).toEqual([])
     expect(overlay.queued).toHaveBeenCalledWith(1)

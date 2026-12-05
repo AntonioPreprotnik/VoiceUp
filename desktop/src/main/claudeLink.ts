@@ -39,6 +39,8 @@ export interface ClaudeLinkOptions {
   /** For the wizard, while it is open. */
   readonly onClaudeState: (state: ClaudeState) => void
   readonly onHook: (message: HookMessage) => void
+  /** Claude's state or the queue may have changed: the phone's copy is refreshed (S12.4). */
+  readonly onStatus: () => void
 }
 
 export interface ClaudeLink {
@@ -67,7 +69,8 @@ export function createClaudeLink({
   write,
   steps,
   onClaudeState,
-  onHook
+  onHook,
+  onStatus
 }: ClaudeLinkOptions): ClaudeLink {
   const claudeState = new ClaudeStateTracker({
     schedule,
@@ -107,6 +110,7 @@ export function createClaudeLink({
       preview: text.trim().slice(0, QUEUE_PREVIEW_CHARS)
     }))
     claudeStatus.show(statusView(claudeState.state, hooks.voiceBlock, queue))
+    onStatus()
   }
   registerStatusIpc(
     () => claudeStatus.current,

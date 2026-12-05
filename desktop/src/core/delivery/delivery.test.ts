@@ -328,3 +328,20 @@ describe('confirmation', () => {
     expect(written).toEqual([PASTED])
   })
 })
+
+describe('the outcome it reports (S12.4)', () => {
+  it('says sent when the text goes to the prompt', () => {
+    expect(delivery.deliver(TEXT)).toEqual({ kind: 'sent' })
+  })
+
+  it('says blocked, with the reason the overlay shows', () => {
+    claude.state = 'busy'
+    const outcome = delivery.deliver(TEXT)
+    expect(outcome).toEqual({ kind: 'blocked', reason: 'Claude is busy' })
+    expect(overlay.blocked).toHaveBeenCalledWith('Claude is busy')
+  })
+
+  it('says too long for text it will never cut', () => {
+    expect(delivery.deliver('word '.repeat(20_000))).toEqual({ kind: 'tooLong' })
+  })
+})

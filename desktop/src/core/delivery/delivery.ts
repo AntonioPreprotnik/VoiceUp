@@ -53,6 +53,13 @@ export interface DeliveryOptions {
   readonly onBlocked: (reason: BlockReason) => void
 }
 
+/** What deliver() did with the text, for the phone's result (S12.4). */
+export type DeliveryOutcome =
+  | { readonly kind: 'sent' }
+  | { readonly kind: 'queued' }
+  | { readonly kind: 'blocked'; readonly reason: string }
+  | { readonly kind: 'tooLong' }
+
 export interface QueuedItem {
   readonly id: string
   readonly text: string
@@ -81,14 +88,14 @@ export class Delivery {
     return this.queue
   }
 
-  deliver(raw: string): void {
+  deliver(raw: string): DeliveryOutcome {
     const text = sanitizeForPrompt(raw)
     if (isTooLongForPrompt(text)) {
       // Never cut: it would send a command the user didn't say.
       this.options.overlay.failed('TRANSCRIPT_TOO_LONG')
-      return
+      return { kind: 'tooLong' }
     }
-    this.attempt(text)
+    return this.attempt(text)
   }
 
   /** The hotkey, while a transcript is held. Its 30 s keep counting from when it was blocked. */
@@ -192,22 +199,23 @@ export class Delivery {
     })
   }
 
-  private attempt(text: string): void {
+  private attempt(text: string): DeliveryOutcome {
     const decision = this.decide()
     if (decision.action === 'block') {
       this.options.onBlocked(decision.reason)
       this.hold(text, BLOCK_MESSAGES[decision.reason])
-      return
+      return { kind: 'blocked', reason: BLOCK_MESSAGES[decision.reason] }
     }
     const wasHeld = this.holding
     this.clearHold()
     if (decision.action === 'queue') {
       this.enqueue(text)
-      return
+      return { kind: 'queued' }
     }
     // Only for text the user just let through: a queued one goes while they may be doing else.
     if (wasHeld) this.options.overlay.finished()
     this.send(text)
+    return { kind: 'sent' }
   }
 
   private enqueue(text: string): void {

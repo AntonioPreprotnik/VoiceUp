@@ -27,7 +27,7 @@ import { setUpClaudeSession } from './claudeSessionSetup'
 import { HotkeyControl } from './hotkeyControl'
 import { keepInTrayOnClose } from './trayClose'
 import { UpdateControl } from './updateControl'
-import { createRemote } from './remote/remote'
+import { createRemote, type Remote } from './remote/remote'
 import { createWindow, loadRenderer, windowKindOf } from './windows/factory'
 
 function failStartup(error: unknown): void {
@@ -121,6 +121,8 @@ export function startApp({
       loadRenderer(overlayWindow, 'overlay').catch((error: unknown) => {
         log.error('Could not load the overlay window', error)
       })
+      // Created further down; Claude's state and the voice feedback reach the phone through it.
+      const phone: { link?: Remote } = {}
       const {
         claudeState,
         delivery,
@@ -156,6 +158,9 @@ export function startApp({
         },
         onHook: (message) => {
           wizard?.onHook(message)
+        },
+        onStatus: () => {
+          phone.link?.publishState()
         }
       })
       updateControl.start(startUpdates, updateReady)
@@ -185,7 +190,23 @@ export function startApp({
         rebuildMenu: () => {
           rebuildMenu()
         },
-        steps
+        steps,
+        phone: {
+          preview: (clipId, text, countdownMs) => {
+            phone.link?.send({ type: 'transcriptPreview', clipId, text, countdownMs })
+          },
+          result: (clipId, outcome, reason) => {
+            phone.link?.send({
+              type: 'result',
+              clipId,
+              outcome,
+              ...(reason === undefined ? {} : { reason })
+            })
+          },
+          failed: (clipId, code) => {
+            phone.link?.send({ type: 'error', clipId, code })
+          }
+        }
       })
 
       // Step 6: Claude, in the terminal.
@@ -265,11 +286,16 @@ export function startApp({
         onChange: () => {
           settingsScreen.refresh()
         },
-        onClip: (samples) => {
-          const result = recording.phoneClip(samples)
+        onClip: (clipId, samples) => {
+          const result = recording.phoneClip(clipId, samples)
           return result.taken ? null : result.code
-        }
+        },
+        onCancel: (clipId) => {
+          recording.cancelPhone(clipId)
+        },
+        claudeState: () => ({ state: claudeState.state, queueLength: delivery.queued.length })
       })
+      phone.link = remote
       // Not during setup: the wizard owns these choices until it finishes.
       const openSettings = (): void => {
         if (store.current.wizard.done) settingsScreen.open()

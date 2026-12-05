@@ -3,6 +3,7 @@ import type { MessageCode } from '../../core/messages'
 import { PreviewWindow, type PreviewSettings } from '../../core/preview'
 import { transcribeTimeoutMs, type RecordingToggle } from '../../core/recordingToggle'
 import { clean } from '../../core/text/clean'
+import { arbitrate, type VoiceSource } from '../../core/voiceArbiter'
 import { RecorderError } from '../../shared/ipc'
 import { Channels } from '../../shared/ipcChannels'
 import type { WorkerCommand, WorkerEvent } from '../../shared/worker'
@@ -47,8 +48,11 @@ export interface RecordingOptions {
   >
 }
 
-/** Where the current recording came from: the hotkey and its microphone, or a phone clip (S12.2). */
-export type VoiceSource = 'hotkey' | 'phone'
+export type { VoiceSource } from '../../core/voiceArbiter'
+
+/** What became of a phone clip: taken, or the code the phone is told (S12.3). */
+export type PhoneClipResult =
+  { readonly taken: true } | { readonly taken: false; readonly code: MessageCode | 'BUSY' }
 
 /** Ties the hotkey, the recorder window and the worker together for one recording at a time. */
 export class RecordingController {
@@ -86,6 +90,12 @@ export class RecordingController {
 
   press(): void {
     const { toggle, sendToWorker, getDeviceId, overlay, escape, workerRunning } = this.options
+    // One command at a time: a phone clip on its way through isn't the hotkey's to cancel (S12.3).
+    if (arbitrate('hotkey', this.activity()) === 'busy') {
+      log.info('Hotkey: busy with a phone command')
+      overlay.failed('VOICE_BUSY')
+      return
+    }
     // Never a new recording while one waits to be sent. A press in the guard does nothing at all.
     if (this.preview.active) {
       if (this.preview.press()) log.info('Hotkey: send now')
@@ -124,10 +134,7 @@ export class RecordingController {
         this.cancel()
       })
     } else {
-      this.clearTimer()
-      this.stopMic(command.recordingId)
-      overlay.cancelled()
-      escape.release()
+      this.endCancelled(command.recordingId)
     }
   }
 
@@ -140,25 +147,25 @@ export class RecordingController {
    * events, transcript cleanup, preview and send gate. Only when nothing else is under way; S12.3
    * answers the phone with "busy". Returns whether the clip was taken.
    */
-  phoneClip(samples: Float32Array): boolean {
+  phoneClip(samples: Float32Array): PhoneClipResult {
     const { toggle, sendToWorker, overlay, escape, workerRunning } = this.options
-    if (toggle.phase !== 'idle' || this.preview.active || this.options.delivery.holding) {
-      log.info('Phone: busy, clip dropped')
-      return false
+    if (arbitrate('phone', this.activity()) === 'busy') {
+      log.info('Phone: busy, clip refused')
+      return { taken: false, code: 'BUSY' }
     }
     if (!workerRunning()) {
       log.warn('Phone: no speech worker to transcribe with')
       overlay.failed('WORKER_CRASHED')
-      return false
+      return { taken: false, code: 'WORKER_CRASHED' }
     }
     const block = this.options.voiceBlock()
     if (block !== null) {
       log.warn(`Phone: voice is off, ${block}`)
       overlay.failed(block)
-      return false
+      return { taken: false, code: block }
     }
     const command = toggle.press()
-    if (command.type !== 'start') return false
+    if (command.type !== 'start') return { taken: false, code: 'BUSY' }
     this.sourceNow = 'phone'
     log.info(`Phone: clip of ${String(Math.round(samples.length / 16))} ms`)
     overlay.recordingStarted()
@@ -166,13 +173,36 @@ export class RecordingController {
       this.cancel()
     })
     sendToWorker({ type: 'clip', recordingId: command.recordingId, samples })
-    return true
+    return { taken: true }
   }
 
   /** Esc, or the worker restarting: like pressing the hotkey again, but only ever cancels. */
   cancel(): void {
-    if (this.preview.active) this.preview.cancel()
-    else if (this.options.toggle.phase !== 'idle') this.press()
+    if (this.preview.active) {
+      this.preview.cancel()
+      return
+    }
+    if (this.options.toggle.phase === 'idle') return
+    const command = this.options.toggle.press()
+    log.info(`Cancelled a ${this.sourceNow} recording`)
+    this.options.sendToWorker(command)
+    this.endCancelled(command.recordingId)
+  }
+
+  private activity(): Parameters<typeof arbitrate>[1] {
+    return {
+      phase: this.options.toggle.phase,
+      source: this.sourceNow,
+      previewActive: this.preview.active,
+      holding: this.options.delivery.holding
+    }
+  }
+
+  private endCancelled(recordingId: string): void {
+    this.clearTimer()
+    this.stopMic(recordingId)
+    this.options.overlay.cancelled()
+    this.options.escape.release()
   }
 
   /** The worker died, so nothing it was doing will ever report back. */

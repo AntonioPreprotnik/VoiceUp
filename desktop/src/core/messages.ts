@@ -114,6 +114,10 @@ export const MESSAGES = {
     title: 'Claude received something different',
     detail: 'Claude was interrupted. Check what it got in the terminal before going on.'
   },
+  VOICE_BUSY: {
+    title: 'Your phone’s command is being handled',
+    detail: 'Wait a moment, then press the hotkey again.'
+  },
   TRANSCRIPT_DROPPED: {
     title: 'Nothing usable was heard',
     detail: 'Press the hotkey and try again.'

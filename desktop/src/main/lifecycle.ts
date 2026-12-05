@@ -266,7 +266,8 @@ export function startApp({
           settingsScreen.refresh()
         },
         onClip: (samples) => {
-          recording.phoneClip(samples)
+          const result = recording.phoneClip(samples)
+          return result.taken ? null : result.code
         }
       })
       // Not during setup: the wizard owns these choices until it finishes.

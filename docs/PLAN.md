@@ -654,7 +654,8 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 - AC: signaling client over WSS (OkHttp); WebRTC via `io.getstream:stream-webrtc-android` (pinned version), since Google no longer publishes Android WebRTC builds.
 - AC: full-screen video, landscape, pinch-zoom that is local to the phone only; automatic reconnect; `FLAG_SECURE` keeps the stream out of screenshots and recent apps (S9.1).
 
-**[ ] S11.4 Voice capture.** As a user, I want to speak a command from the phone.
+**[x] S11.4 Voice capture.** As a user, I want to speak a command from the phone.
+- Done 2026-12-05. On Antonio's Honor 600 Pro, a spoken command ended by itself on silence and reached Claude on the PC as an 8.1 s clip (manual test 9.9). Endpointing: a loudness threshold, since the PC runs Silero VAD on every clip (decision note `S11.4-endpointing.md`). Leaving the screen drops a recording until S11.6 adds the foreground service.
 
 - AC: mic button: tap to start; recording ends on silence or a second tap; `RECORD_AUDIO` runtime permission with clear rationale.
 - AC: 16 kHz mono clip, max 60 s, sent over the data channel; endpointing method (energy threshold or Silero via ONNX Runtime) chosen in a ≤ 2 h spike.
@@ -740,7 +741,7 @@ The biggest risk is outside your control: Anthropic's subscription-use policy an
 
 - [ ] Domain name, VPS provider and region for the server (decide in S8.1).
 - [x] Minimum Android version: Android 11, API 30 (S9.1, `docs/threat-model.md`).
-- [ ] Phone endpointing: energy threshold or Silero (S11.4 spike).
+- [x] Phone endpointing: a loudness threshold (S11.4, decision note `S11.4-endpointing.md`).
 - [ ] Whether "Allow this phone automatically" is offered at all, or every session needs approval on the PC.
 
 ## Sources

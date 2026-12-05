@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Voice commands (S11.4): asked for at the first tap, audio kept in memory only. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Cleartext: the signaling server runs on the PC as plain ws:// on the
          home network until the deferred stories return (PLAN.md, 2026-11-30). -->

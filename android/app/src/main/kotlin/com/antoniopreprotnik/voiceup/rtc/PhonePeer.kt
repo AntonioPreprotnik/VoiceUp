@@ -1,6 +1,7 @@
 package com.antoniopreprotnik.voiceup.rtc
 
 import android.util.Log
+import com.antoniopreprotnik.voiceup.protocol.Frame
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
@@ -11,6 +12,7 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import java.nio.ByteBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -54,6 +56,17 @@ class PhonePeer(
     }
 
     fun isCurrent(eventGeneration: Int): Boolean = eventGeneration == generation
+
+    /** Sends every frame in order, or returns false if the data channel isn't open. */
+    fun send(frames: List<Frame>): Boolean {
+        val open = channel?.takeIf { it.state() == DataChannel.State.OPEN } ?: return false
+        return frames.all { frame ->
+            when (frame) {
+                is Frame.Text -> open.send(DataChannel.Buffer(ByteBuffer.wrap(frame.json.toByteArray()), false))
+                is Frame.Binary -> open.send(DataChannel.Buffer(ByteBuffer.wrap(frame.bytes), true))
+            }
+        }
+    }
 
     fun close() {
         generation += 1

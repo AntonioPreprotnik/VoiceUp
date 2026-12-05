@@ -14,18 +14,36 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.antoniopreprotnik.voiceup.audio.VoiceController
+import com.antoniopreprotnik.voiceup.audio.VoiceRecorder
+import com.antoniopreprotnik.voiceup.protocol.clipFrames
+import com.antoniopreprotnik.voiceup.rtc.ConnectionStatus
 import com.antoniopreprotnik.voiceup.rtc.PhoneLink
 import com.antoniopreprotnik.voiceup.settings.SettingsStore
+import com.antoniopreprotnik.voiceup.ui.MicButton
 import com.antoniopreprotnik.voiceup.ui.SettingsScreen
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var voice: VoiceController? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = SettingsStore(applicationContext)
         val link = PhoneLink(applicationContext)
+        val recorder = VoiceRecorder(applicationContext)
+        val controller =
+            VoiceController(
+                scope = lifecycleScope,
+                record = { onLevel -> recorder.record(onLevel) },
+                stopRecording = recorder::stop,
+                send = { pcm ->
+                    link.sendClip(clipFrames(pcm, link.newId("clip"), { link.newId("msg") }, System::currentTimeMillis))
+                },
+            )
+        voice = controller
 
         // Connected only while the app is on screen (battery), and again with new settings.
         lifecycleScope.launch {
@@ -41,15 +59,29 @@ class MainActivity : ComponentActivity() {
                 Surface {
                     val saved by store.settings.collectAsStateWithLifecycle(initialValue = null)
                     val connection by link.status.collectAsStateWithLifecycle()
+                    val voiceState by controller.state.collectAsStateWithLifecycle()
                     val scope = rememberCoroutineScope()
                     SettingsScreen(
                         saved = saved,
                         connection = connection,
                         onSave = { scope.launch { store.save(it) } },
                         modifier = Modifier.safeDrawingPadding(),
-                    )
+                    ) {
+                        MicButton(
+                            state = voiceState,
+                            connected = connection == ConnectionStatus.CONNECTED,
+                            onTap = controller::tap,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    // Recording only while VoiceUp is on screen: leaving drops the clip (S11.4; S11.6 may add a
+    // foreground service).
+    override fun onStop() {
+        voice?.cancel()
+        super.onStop()
     }
 }

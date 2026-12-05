@@ -13,6 +13,7 @@ import { applySettingsChanges, BACKGROUND_FLAG } from './settingsEffects'
 import { installAppMenu, installSessionMenu } from './menu'
 import { Overlay } from './overlay'
 import { installPermissions } from './permissions'
+import { installScreenShare, isTopFrameOf, primaryScreen } from './remote/screenShare'
 import { installProcessErrorLogging } from './processErrors'
 import { registerAppScheme, serveAppProtocol } from './protocol'
 import { SettingsScreen } from './settings/settingsScreen'
@@ -97,7 +98,15 @@ export function startApp({
   app
     .whenReady()
     .then(async () => {
-      installPermissions(session.defaultSession, (id) => windowKindOf(id) === 'recorder')
+      installPermissions(
+        session.defaultSession,
+        (id) => windowKindOf(id) === 'recorder',
+        (id) => windowKindOf(id) === 'remote'
+      )
+      installScreenShare(session.defaultSession, {
+        isRemoteFrame: (frame) => isTopFrameOf(frame, (id) => windowKindOf(id) === 'remote'),
+        pickSource: primaryScreen
+      })
       serveAppProtocol(join(__dirname, '../renderer'))
 
       if (settings === null) {

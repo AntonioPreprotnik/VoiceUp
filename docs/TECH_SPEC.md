@@ -669,6 +669,8 @@ Main (`main/remote/`) holds the signaling socket: it joins `pc:<pcId>` as `role=
 
 Measured in `docs/decisions/S10.1-capture.md`. The hidden `remote` window calls `getDisplayMedia`; main answers it with `session.setDisplayMediaRequestHandler` and a `desktopCapturer` screen source (one per display, picked in main). Defaults: 1280×720, 15 fps, max bitrate 1.5 Mbit/s through `RTCRtpSender.setParameters` (setting 0.5–2.5 Mbit/s, S10.3), `contentHint = 'detail'`, H.264 preferred and VP8 next through `setCodecPreferences`. Cost on Antonio's PC: at most 4.3 % CPU for the app, 6.7 % for the machine; 65–160 kbit/s while nothing moves.
 
+Built in S10.2 (video, M8): the remote window captures when a phone session starts, adds the track send-only before the first offer, and stops it when the session closes. Without it (capture refused or failed, `SCREEN_FAILED`) the data channel and voice still work. Two gates in main: the permission handler allows `display-capture` with video only and only for the remote window (`permissions.ts`), and `remote/screenShare.ts` answers `getDisplayMedia` only for that window's top frame, with the primary display picked in main and never audio.
+
 ### 9.3 Pairing
 
 1. PC shows a QR code: `voiceup://pair?s=<server>&pc=<pcDeviceId>&pk=<pcPublicKey, base64url>&n=<128-bit nonce>&exp=<unix>`, valid 2 minutes.

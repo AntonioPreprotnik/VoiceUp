@@ -102,6 +102,7 @@ TECH_SPEC §6.6 lists every failure and its automated test. These need the real 
 - [x] **9.8** Feedback (S12.4): on the page from 9.6, connect, then send a clip. The page logs `state` on connect, then `transcriptPreview` with the words, `result` `sent` when the countdown ends, and `state` `busy` then `idle`, each within 500 ms of the matching line in `main.log`.
 - [x] **9.9** Voice from the phone (S11.4): with the phone app connected, tap **Speak a command** (allow the microphone the first time), say a short command and stop talking. It sends by itself after about 1.5 s of quiet and says "Sent to your PC."; the PC shows the preview and the command reaches Claude, and `main.log` has `Phone: clip of …` then `Sending phone voice`. A second tap sends at once; saying nothing for 8 s sends nothing.
 - [x] **9.10** Status and preview on the phone (S11.5): with the phone connected it shows "Claude is ready."; a spoken command shows "The PC is transcribing…", then the words with "Sends to Claude in N s" and **Cancel**, then "Sent to Claude." A second command cancelled during its preview shows "Cancelled. Nothing was sent." and never reaches Claude.
+- [x] **9.11** Screen on the dev page (S10.2 video): connect the page from 9.6. It shows the PC's screen live, logs `screen 1280x720`, and still gets `state` from the PC; `main.log` has `Phone connection: sharing the screen`.
 - [ ] **9.4** Turn **Phone connection** off: the page shows the channel closed, and Settings says **Off**.
 
 ## Results

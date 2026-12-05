@@ -2,7 +2,8 @@ import type { RemoteApi, RemoteCommand } from '../../shared/ipcChannels'
 
 // The hidden phone connection window (S10.2): one RTCPeerConnection and its `voiceup` data channel.
 // Main decides when to start, restart or close; this only runs WebRTC and reports back. Reports
-// carry candidate types, never addresses. Video joins in M8.
+// carry candidate types, never addresses. Video joins in M8. Messages from the phone go to main
+// unread.
 
 declare global {
   interface Window {
@@ -109,6 +110,14 @@ function start(sessionId: string): void {
   }
   channel.onclose = () => {
     if (peer === current) api.report({ kind: 'channel', sessionId, open: false })
+  }
+  // Passed on as it comes: main checks every message against the protocol (S12.2).
+  channel.binaryType = 'arraybuffer'
+  channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+    if (peer !== current) return
+    if (typeof data === 'string') api.channelMessage({ sessionId, data })
+    else if (data instanceof ArrayBuffer)
+      api.channelMessage({ sessionId, data: new Uint8Array(data) })
   }
 
   sendOffer(current, false).catch((error: unknown) => {

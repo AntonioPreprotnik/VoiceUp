@@ -14,8 +14,10 @@
 <body>
 <h1>VoiceUp phone stand-in</h1>
 <p>Dev only (S10.2). Plays the phone until the Android app connects by itself.</p>
+<p>Voice (S12.2): open this page on the PC itself, at http://127.0.0.1:4000/phone-test, since browsers allow the microphone only on 127.0.0.1 or https. Press once to record, again to send.</p>
 <label>PC ID (VoiceUp → Settings → Phone connection)<input id="pc"></label>
 <button id="go">Connect</button>
+<button id="clip" disabled>Record a voice clip</button>
 <div id="status">Not connected.</div>
 <div id="log"></div>
 <script>
@@ -48,10 +50,50 @@ function newPeer() {
     }
   };
   pc.ondatachannel = ({ channel }) => {
-    channel.onopen = () => { status("Connected: data channel '" + channel.label + "' open."); log("data channel open"); };
-    channel.onclose = () => { status("Data channel closed."); log("data channel closed"); };
+    channel.onopen = () => { status("Connected: data channel '" + channel.label + "' open."); log("data channel open"); dc = channel; $("clip").disabled = false; };
+    channel.onclose = () => { status("Data channel closed."); log("data channel closed"); dc = null; $("clip").disabled = true; };
+    channel.onmessage = ({ data }) => log("from the PC: " + data);
   };
 }
+
+// A voice clip the way the phone app will send it (TECH_SPEC §9.1): 16 kHz mono PCM16 in 16 KB
+// chunks between voiceClip.begin and voiceClip.end, with the SHA-256 of the whole clip.
+let dc = null, rec = null;
+const randomId = (prefix) => prefix + "_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+const envelope = (type) => ({ v: 1, type, id: randomId("msg"), ts: Date.now() });
+
+async function startRecording() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  const ctx = new AudioContext({ sampleRate: 16000 });
+  const source = ctx.createMediaStreamSource(stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const parts = [];
+  node.onaudioprocess = ({ inputBuffer }) => parts.push(new Float32Array(inputBuffer.getChannelData(0)));
+  source.connect(node); node.connect(ctx.destination);
+  rec = { stream, ctx, parts };
+  $("clip").textContent = "Stop and send"; log("recording");
+}
+
+async function stopAndSend() {
+  const { stream, ctx, parts } = rec; rec = null;
+  stream.getTracks().forEach((t) => t.stop()); await ctx.close();
+  $("clip").textContent = "Record a voice clip";
+  const count = Math.min(parts.reduce((n, p) => n + p.length, 0), 16000 * 60);
+  const pcm = new Int16Array(count); let at = 0;
+  for (const part of parts) for (const x of part) { if (at >= count) break; pcm[at++] = Math.max(-32768, Math.min(32767, Math.round(x * 32768))); }
+  const bytes = new Uint8Array(pcm.buffer);
+  const sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (dc === null) { log("no data channel"); return; }
+  const clipId = randomId("clip");
+  dc.send(JSON.stringify({ ...envelope("voiceClip.begin"), clipId, sampleRate: 16000, format: "pcm_s16le", bytes: bytes.length }));
+  for (let i = 0; i < bytes.length; i += 16384) dc.send(bytes.slice(i, i + 16384));
+  dc.send(JSON.stringify({ ...envelope("voiceClip.end"), clipId, sha256 }));
+  log("sent a clip of " + Math.round(count / 16) + " ms");
+}
+
+$("clip").onclick = () => {
+  (rec === null ? startRecording() : stopAndSend()).catch((e) => log("voice clip failed: " + e));
+};
 
 $("go").onclick = () => {
   const id = $("pc").value.trim();

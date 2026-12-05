@@ -409,3 +409,41 @@ describe('cancel', () => {
     expect(ofType('transcript')).toEqual([])
   })
 })
+
+describe('clip', () => {
+  it('runs a whole clip through a new VAD, frame by frame, then stops it', async () => {
+    const engine = await ready()
+    engine.clip('phone-1', new Float32Array(512 * 3 + 100))
+    const vad = currentVad()
+    // Four frames: the last one padded to a full frame.
+    expect(vad.accepted).toBe(4)
+    expect(vad.flushed).toBe(true)
+    expect(ofType('error')).toEqual([
+      { type: 'error', recordingId: 'phone-1', code: 'NO_SPEECH', message: 'No speech detected' }
+    ])
+  })
+
+  it('transcribes the speech in the clip, like a live recording', async () => {
+    const engine = await ready()
+    decode = () => Promise.resolve({ text: ' run the tests ' })
+    // The clip is fed synchronously, so the VAD has its segment from the start.
+    const original = fakeSherpa.createVad.bind(fakeSherpa)
+    const vad = new FakeVad()
+    vad.segments.push(SECOND_OF_SPEECH)
+    fakeSherpa.createVad = () => vad
+    try {
+      engine.clip('phone-2', new Float32Array(512 * 10))
+    } finally {
+      fakeSherpa.createVad = original
+    }
+    await settled()
+    // The segment ended the recording on the first frame: the rest of the clip isn't fed.
+    expect(vad.accepted).toBe(1)
+    expect(ofType('speechEnd')).toEqual([
+      { type: 'speechEnd', recordingId: 'phone-2', durationMs: 1000 }
+    ])
+    expect(ofType('transcript')).toMatchObject([
+      { type: 'transcript', recordingId: 'phone-2', text: 'run the tests' }
+    ])
+  })
+})

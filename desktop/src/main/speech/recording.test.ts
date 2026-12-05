@@ -705,3 +705,91 @@ describe('recorder errors', () => {
     expect(fakeLog.messages('warn')).toHaveLength(1)
   })
 })
+
+describe('a phone clip (S12.2)', () => {
+  const samples = new Float32Array(16000)
+
+  it('goes to the worker whole, without opening the microphone', () => {
+    expect(controller.phoneClip(samples)).toBe(true)
+    expect(controller.source).toBe('phone')
+    expect(toWorker).toEqual([{ type: 'clip', recordingId: 'r1', samples }])
+    expect(overlay.recordingStarted).toHaveBeenCalledOnce()
+    expect(toRecorder).toEqual([])
+  })
+
+  it('takes the same path as the hotkey to delivery, and still never touches the mic', () => {
+    controller.phoneClip(samples)
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
+    controller.onWorkerEvent({
+      type: 'transcript',
+      recordingId: 'r1',
+      text: ' run the tests ',
+      decodeMs: 5
+    })
+    expect(overlay.speechEnded).toHaveBeenCalledOnce()
+    expect(deliver).toHaveBeenCalledWith('run the tests')
+    expect(toRecorder).toEqual([])
+  })
+
+  it('shows the same preview, which Esc cancels', () => {
+    previewSettings = { previewMs: 300, alwaysConfirm: false }
+    controller.phoneClip(samples)
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
+    expect(overlay.preview).toHaveBeenCalledWith('hello', expect.any(Number))
+    escape.held?.()
+    expect(overlay.cancelled).toHaveBeenCalledOnce()
+    expect(deliver).not.toHaveBeenCalled()
+  })
+
+  it('reports no speech like a hotkey recording', () => {
+    controller.phoneClip(samples)
+    controller.onWorkerEvent({
+      type: 'error',
+      recordingId: 'r1',
+      code: 'NO_SPEECH',
+      message: 'No speech detected'
+    })
+    expect(overlay.failed).toHaveBeenCalledWith('NO_SPEECH')
+    expect(toRecorder).toEqual([])
+  })
+
+  it('is dropped while anything else is under way', () => {
+    controller.press()
+    expect(controller.phoneClip(samples)).toBe(false)
+    expect(controller.source).toBe('hotkey')
+    expect(toWorker).toEqual([{ type: 'start', recordingId: 'r1' }])
+  })
+
+  it('is dropped while a transcript waits to be sent or retried', () => {
+    previewSettings = { previewMs: 300, alwaysConfirm: false }
+    controller.phoneClip(samples)
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
+    expect(controller.phoneClip(samples)).toBe(false)
+    escape.held?.()
+    delivery.holding = true
+    expect(controller.phoneClip(samples)).toBe(false)
+    expect(toWorker.filter((c) => c.type === 'clip')).toHaveLength(1)
+  })
+
+  it('obeys the same blocks as the hotkey', () => {
+    voiceBlock = 'HOOKS_BLOCKED'
+    expect(controller.phoneClip(samples)).toBe(false)
+    expect(overlay.failed).toHaveBeenCalledWith('HOOKS_BLOCKED')
+    voiceBlock = null
+    workerRunning = false
+    expect(controller.phoneClip(samples)).toBe(false)
+    expect(overlay.failed).toHaveBeenCalledWith('WORKER_CRASHED')
+    expect(toWorker).toEqual([])
+  })
+
+  it('goes back to the hotkey as the source on the next press', () => {
+    controller.phoneClip(samples)
+    controller.onWorkerEvent({ type: 'speechEnd', recordingId: 'r1', durationMs: 1000 })
+    controller.onWorkerEvent({ type: 'transcript', recordingId: 'r1', text: 'hello', decodeMs: 5 })
+    controller.press()
+    expect(controller.source).toBe('hotkey')
+    expect(toRecorder).toEqual([[Channels.recorderStart, { recordingId: 'r2', deviceId: null }]])
+  })
+})

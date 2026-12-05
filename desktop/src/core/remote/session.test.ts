@@ -139,6 +139,23 @@ describe('stepSession', () => {
     expect(negotiating.effects).toContainEqual({ type: 'closePeer', sessionId: A })
   })
 
+  it('closes a peer whose phone broke the protocol, but only the current one', () => {
+    const rejected = run([
+      { type: 'request', sessionId: A },
+      peer('connected'),
+      { type: 'reject', sessionId: A }
+    ])
+    expect(rejected.state).toMatchObject({ phase: 'idle', sessionId: null })
+    expect(rejected.effects).toContainEqual({ type: 'closePeer', sessionId: A })
+    const stale = run([
+      { type: 'request', sessionId: A },
+      peer('connected'),
+      { type: 'reject', sessionId: B }
+    ])
+    expect(stale.state.phase).toBe('connected')
+    expect(stale.effects.some((e) => e.type === 'closePeer')).toBe(false)
+  })
+
   it('ignores a timeout with nothing running, and new or connecting reports', () => {
     expect(run([{ type: 'timeout', epoch: 0 }]).effects).toEqual([])
     const { state, effects } = run([

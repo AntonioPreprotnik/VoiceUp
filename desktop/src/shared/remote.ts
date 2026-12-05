@@ -73,6 +73,23 @@ export const PeerReport = z.discriminatedUnion('kind', [
 ])
 export type PeerReport = z.infer<typeof PeerReport>
 
+/** A data-channel message the remote window passes on (S12.2). Main checks the protocol itself. */
+export const ChannelIn = z
+  .object({
+    sessionId: SessionId,
+    data: z.union([
+      z.string().max(65_536),
+      // Not instanceof: the bytes come from another JavaScript realm.
+      z
+        .custom<Uint8Array>(
+          (value) => Object.prototype.toString.call(value) === '[object Uint8Array]'
+        )
+        .refine((bytes) => bytes.length <= 65_536)
+    ])
+  })
+  .strict()
+export type ChannelIn = z.infer<typeof ChannelIn>
+
 // The data-channel messages (TECH_SPEC §9.1, protocol/). Flat JSON: the envelope
 // { v, type, id, ts } plus the type's own fields. Anything else is rejected, and the
 // PC closes the channel. Phone → PC carries voice only: nothing here can move the
@@ -81,6 +98,10 @@ export type PeerReport = z.infer<typeof PeerReport>
 export const PROTOCOL_VERSION = 1
 /** 60 s of 16 kHz mono 16-bit PCM. */
 export const MAX_CLIP_BYTES = 1_920_000
+/** The largest binary chunk of a clip on the data channel. */
+export const MAX_CHUNK_BYTES = 16_384
+/** The largest text message on the data channel: well above any valid one. */
+export const MAX_TEXT_MESSAGE = 8_192
 
 const MessageId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)
 const envelope = {

@@ -44,6 +44,9 @@ function handle(raw: unknown): void {
     case 'cancel':
       engine.cancel(command.recordingId)
       break
+    case 'clip':
+      engine.clip(command.recordingId, command.samples)
+      break
   }
 }
 

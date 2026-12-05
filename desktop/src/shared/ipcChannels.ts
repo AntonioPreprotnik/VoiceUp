@@ -51,7 +51,8 @@ export const Channels = {
   settingsCopyPcId: 'settings:copyPcId',
   remoteCommand: 'remote:command',
   remoteSignalOut: 'remote:signalOut',
-  remoteReport: 'remote:report'
+  remoteReport: 'remote:report',
+  remoteChannelIn: 'remote:channelIn'
 } as const
 
 /** RIS, the terminal's full reset, sent on its own as a session is replaced. */
@@ -298,6 +299,8 @@ export interface RemoteApi {
   onCommand(listener: (command: RemoteCommand) => void): void
   signal(signal: RemoteSignal): void
   report(report: RemoteReportMessage): void
+  /** A message from the phone on the data channel: text, or the bytes of a binary one. */
+  channelMessage(message: { readonly sessionId: string; readonly data: string | Uint8Array }): void
 }
 
 /** What the settings screen shows. The microphone is the system default when the saved one is gone. */

@@ -29,6 +29,7 @@ import { HotkeyControl } from './hotkeyControl'
 import { keepInTrayOnClose } from './trayClose'
 import { UpdateControl } from './updateControl'
 import { createRemote, type Remote } from './remote/remote'
+import { installScreenPause, type ScreenPauseControl } from './remote/screenPauseControl'
 import { createWindow, loadRenderer, windowKindOf } from './windows/factory'
 
 function failStartup(error: unknown): void {
@@ -131,7 +132,7 @@ export function startApp({
         log.error('Could not load the overlay window', error)
       })
       // Created further down; Claude's state and the voice feedback reach the phone through it.
-      const phone: { link?: Remote } = {}
+      const phone: { link?: Remote; pause?: ScreenPauseControl } = {}
       const {
         claudeState,
         delivery,
@@ -139,6 +140,7 @@ export function startApp({
         publishStatus,
         setNotifications,
         setListeningPaused,
+        setScreenShare,
         stillRunning,
         updateReady
       } = createClaudeLink({
@@ -157,6 +159,9 @@ export function startApp({
         },
         restartToUpdate: () => {
           updateControl.restart()
+        },
+        pauseScreen: (paused) => {
+          phone.pause?.set(paused)
         },
         write: (data) => {
           claude.host.write(data)
@@ -302,9 +307,28 @@ export function startApp({
         onCancel: (clipId) => {
           recording.cancelPhone(clipId)
         },
-        claudeState: () => ({ state: claudeState.state, queueLength: delivery.queued.length })
+        claudeState: () => ({ state: claudeState.state, queueLength: delivery.queued.length }),
+        screenPaused: () => phone.pause?.isPaused() ?? false,
+        pause: () => screenPause.view()
       })
       phone.link = remote
+      // Privacy controls (S10.4): the pause hotkey and the pause while Windows is locked.
+      const showScreenShare = (): void => {
+        setScreenShare(
+          !store.current.remote.enabled ? 'off' : screenPause.isPaused() ? 'paused' : 'shared'
+        )
+      }
+      const screenPause = installScreenPause({
+        store,
+        onChange: (paused) => {
+          remote.setScreenPaused(paused)
+          showScreenShare()
+          settingsScreen.refresh()
+        }
+      })
+      phone.pause = screenPause
+      showScreenShare()
+      store.subscribe(showScreenShare)
       // Not during setup: the wizard owns these choices until it finishes.
       const openSettings = (): void => {
         if (store.current.wizard.done) settingsScreen.open()

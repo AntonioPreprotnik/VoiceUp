@@ -38,6 +38,7 @@ const phoneDetails = element('phone-details')
 const phoneStatus = element('phone-status')
 const phoneServer = element('phone-server')
 const phonePcId = element('phone-pc-id')
+const phonePause = element('phone-pause')
 const phoneCopy = element('phone-copy') as HTMLButtonElement
 const reset = element('reset') as HTMLButtonElement
 
@@ -145,6 +146,12 @@ function draw(view: SettingsView): void {
   phoneStatus.textContent = PHONE_STATUS[remote.status]
   phoneServer.textContent = remote.phoneServerUrl ?? 'no home network found'
   phonePcId.textContent = remote.pcId ?? ''
+  const { pause } = remote
+  phonePause.textContent = `${hotkeyLabel(pause.hotkey)}${
+    pause.held || remote.status === 'off'
+      ? ''
+      : ' (in use by another app: change it in the settings file)'
+  }${pause.paused ? '. The screen is paused.' : ''}`
   const logLevel = element('logLevel') as HTMLSelectElement
   logLevel.value = values.logLevel
   debugWarning.hidden = values.logLevel !== 'debug'

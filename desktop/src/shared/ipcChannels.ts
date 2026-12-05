@@ -262,12 +262,27 @@ export interface RemoteView {
   /** What to type into the phone app: this PC's address on the home network. */
   readonly phoneServerUrl: string | null
   readonly status: 'off' | 'noServer' | 'waiting' | 'connecting' | 'connected'
+  readonly pause: RemotePause
+}
+
+/** The screen pause (S10.4): its hotkey, whether VoiceUp holds it, and whether it's on. */
+export interface RemotePause {
+  readonly hotkey: string
+  readonly held: boolean
+  readonly paused: boolean
 }
 
 /** What main tells the remote window to do. Signals come from the server, already checked. */
 export type RemoteCommand =
   /** maxBitrate in bit/s, from the settings when the phone connects (S10.3). */
-  | { readonly kind: 'start'; readonly sessionId: string; readonly maxBitrate: number }
+  | {
+      readonly kind: 'start'
+      readonly sessionId: string
+      readonly maxBitrate: number
+      /** Starts with a black picture until a `screen` command says otherwise (S10.4). */
+      readonly paused: boolean
+    }
+  | { readonly kind: 'screen'; readonly sessionId: string; readonly paused: boolean }
   | { readonly kind: 'restartIce'; readonly sessionId: string }
   | { readonly kind: 'close'; readonly sessionId: string }
   /** A message for the phone, already checked against the protocol (S12.3). */

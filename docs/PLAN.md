@@ -626,9 +626,10 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 
 - AC: defaults 720p at 15 fps with a max-bitrate setting; WebRTC congestion control left on; shares the whole primary screen (Antonio, 2026-12-05: no window or monitor choice).
 
-**[ ] S10.4 Privacy controls.** As a user, I want to hide the screen quickly.
+**[x] S10.4 Privacy controls.** As a user, I want to hide the screen quickly.
 
 - AC: pause/resume stream hotkey on the PC; stream auto-pauses when Windows locks.
+- Done 2026-12-05: Ctrl+Shift+F12 (`remote.pauseHotkey`), the tray's "Pause screen on phone", and a pause while Windows is locked that unlocking lifts unless the user paused too. While paused nothing is captured; the phone gets a black picture and voice keeps working (Antonio chose black over a "paused" message for now). Verified on the Honor 600 Pro (manual test 9.14).
 
 **[ ] S10.5 Connection panel.** As a user, I want to see who is connected.
 

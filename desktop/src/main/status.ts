@@ -19,7 +19,12 @@ export interface ClaudeStatusOptions {
   readonly quit: () => void
   /** Quits and starts the downloaded version (S7.4). */
   readonly restartToUpdate: () => void
+  /** Ticked: the phone sees a black picture (S10.4). */
+  readonly pauseScreen: (paused: boolean) => void
 }
+
+/** The tray's screen item: hidden while the phone connection is off (S10.4). */
+export type ScreenShare = 'off' | 'shared' | 'paused'
 
 /** Shows Claude's state outside the terminal: the status bar, the tray and Windows notifications. */
 export class ClaudeStatus {
@@ -31,6 +36,7 @@ export class ClaudeStatus {
   private notifications: boolean
   private paused = false
   private updateVersion: string | null = null
+  private screen: ScreenShare = 'off'
 
   constructor(private readonly options: ClaudeStatusOptions) {
     this.notifications = options.notifications
@@ -68,6 +74,11 @@ export class ClaudeStatus {
   /** The menu's tick and the tooltip follow it, so a paused hotkey is never a mystery. */
   setListeningPaused(paused: boolean): void {
     this.paused = paused
+    if (this.view !== undefined) this.refreshTray(this.view)
+  }
+
+  setScreenShare(screen: ScreenShare): void {
+    this.screen = screen
     if (this.view !== undefined) this.refreshTray(this.view)
   }
 
@@ -111,7 +122,8 @@ export class ClaudeStatus {
   private refreshTray(view: StatusView): void {
     const waiting = view.queue.length === 0 ? '' : ` (${String(view.queue.length)} queued)`
     const paused = this.paused ? ', listening paused' : ''
-    this.tray.setToolTip(`VoiceUp: ${view.label}${waiting}${paused}`)
+    const screen = this.screen === 'paused' ? ', screen paused' : ''
+    this.tray.setToolTip(`VoiceUp: ${view.label}${waiting}${paused}${screen}`)
     this.tray.setContextMenu(this.menu(view))
   }
 
@@ -128,7 +140,21 @@ export class ClaudeStatus {
   }
 
   private menu(view: StatusView): Menu {
-    const { reArm, showWindow, quit, openSettings, pauseListening, restartToUpdate } = this.options
+    const { reArm, showWindow, quit, openSettings, pauseListening, restartToUpdate, pauseScreen } =
+      this.options
+    const screen: Electron.MenuItemConstructorOptions[] =
+      this.screen === 'off'
+        ? []
+        : [
+            {
+              label: 'Pause screen on phone',
+              type: 'checkbox',
+              checked: this.screen === 'paused',
+              click: (item) => {
+                pauseScreen(item.checked)
+              }
+            }
+          ]
     const update: Electron.MenuItemConstructorOptions[] =
       this.updateVersion === null
         ? []
@@ -147,6 +173,7 @@ export class ClaudeStatus {
           pauseListening(item.checked)
         }
       },
+      ...screen,
       { label: 'Re-arm voice', enabled: view.canReArm, click: reArm },
       { label: 'Settings...', click: openSettings },
       { type: 'separator' },

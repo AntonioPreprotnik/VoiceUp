@@ -12,6 +12,11 @@ declare global {
   interface Window {
     readonly voiceupRemote: RemoteApi
   }
+  /** Chromium's insertable streams; TypeScript's DOM types don't have it yet. */
+  class MediaStreamTrackGenerator extends MediaStreamTrack {
+    constructor(init: { kind: 'video' })
+    readonly writable: WritableStream<VideoFrame>
+  }
 }
 
 const api = window.voiceupRemote
@@ -26,14 +31,127 @@ interface Peer {
   readonly connection: RTCPeerConnection
   readonly channel: RTCDataChannel
   screen?: MediaStream
+  sender?: RTCRtpSender
+  /** A black picture instead of the screen (S10.4). */
+  paused: boolean
+  black?: BlackPicture
+  pausing: Promise<void>
+}
+
+interface BlackPicture {
+  readonly track: MediaStreamTrack
+  stop(): void
+}
+
+/**
+ * Sent instead of the screen while paused (S10.4). A disabled screen track isn't enough: it turns
+ * the next captured frame black, but Windows captures nothing while the screen is still or locked,
+ * so the phone would keep the last picture. A canvas doesn't work either: this window is never
+ * shown, so it never paints and a canvas stream sends nothing. The frames are built directly.
+ */
+function blackPicture(): BlackPicture {
+  const generator = new MediaStreamTrackGenerator({ kind: 'video' })
+  const writer = generator.writable.getWriter()
+  // I420: black is Y 16, U and V 128.
+  const pixels = VIDEO.width * VIDEO.height
+  const data = new Uint8Array(pixels * 1.5)
+  data.fill(16, 0, pixels)
+  data.fill(128, pixels)
+  const started = performance.now()
+  const frame = (): void => {
+    const timestamp = Math.round((performance.now() - started) * 1000)
+    const black = new VideoFrame(data, {
+      format: 'I420',
+      codedWidth: VIDEO.width,
+      codedHeight: VIDEO.height,
+      timestamp
+    })
+    writer.write(black).catch((error: unknown) => {
+      black.close()
+      console.warn('Phone connection: a black frame was dropped', error)
+    })
+  }
+  frame()
+  const timer = setInterval(frame, 1000)
+  return {
+    track: generator,
+    stop: () => {
+      clearInterval(timer)
+      writer.close().catch((error: unknown) => {
+        console.warn('Phone connection: the black picture did not close cleanly', error)
+      })
+      generator.stop()
+    }
+  }
+}
+
+function stopScreen(current: Peer): void {
+  // Stops the capture, and Windows' capture indicator with it.
+  current.screen?.getTracks().forEach((track) => {
+    track.stop()
+  })
+  current.screen = undefined
+}
+
+/** A fresh capture of the screen, or undefined if this peer is gone meanwhile. */
+async function captureScreen(current: Peer): Promise<MediaStreamTrack | undefined> {
+  const screen = await navigator.mediaDevices.getDisplayMedia({
+    video: {
+      width: { max: VIDEO.width },
+      height: { max: VIDEO.height },
+      frameRate: { ideal: VIDEO.fps, max: VIDEO.fps }
+    },
+    audio: false
+  })
+  const track = screen.getVideoTracks().at(0)
+  if (peer !== current || track === undefined) {
+    screen.getTracks().forEach((t) => {
+      t.stop()
+    })
+    return undefined
+  }
+  current.screen = screen
+  track.contentHint = 'detail'
+  return track
+}
+
+/**
+ * Puts the black picture or the screen on the sender, whichever the pause says. Paused, nothing
+ * is captured at all; resuming starts a fresh capture, because Windows ends the old one while it
+ * is locked.
+ */
+async function applyPause(current: Peer): Promise<void> {
+  const { sender } = current
+  if (sender === undefined) return
+  if (current.paused) {
+    current.black ??= blackPicture()
+    await sender.replaceTrack(current.black.track)
+    stopScreen(current)
+    return
+  }
+  const track = current.screen?.getVideoTracks().at(0) ?? (await captureScreen(current))
+  if (track === undefined || peer !== current) return
+  await sender.replaceTrack(track)
+  current.black?.stop()
+  current.black = undefined
+}
+
+/** One change at a time, in order, so a quick pause and resume can't cross. */
+function queuePause(current: Peer): void {
+  current.pausing = current.pausing
+    .then(() => applyPause(current))
+    .catch((error: unknown) => {
+      fail(current.sessionId, 'PAUSE_FAILED', error)
+    })
 }
 
 let peer: Peer | undefined
 
 function close(): void {
   if (peer === undefined) return
-  const { connection, channel, screen } = peer
+  const { connection, channel, screen, black } = peer
   peer = undefined
+  black?.stop()
   // Stops the capture, and Windows' capture indicator with it.
   screen?.getTracks().forEach((track) => {
     track.stop()
@@ -94,40 +212,31 @@ function preferCodecs(transceiver: RTCRtpTransceiver): void {
 /** Adds the screen to the connection; without it the data channel still works (voice). */
 async function addScreen(current: Peer, maxBitrate: number): Promise<void> {
   try {
-    const screen = await navigator.mediaDevices.getDisplayMedia({
-      video: {
-        width: { max: VIDEO.width },
-        height: { max: VIDEO.height },
-        frameRate: { ideal: VIDEO.fps, max: VIDEO.fps }
-      },
-      audio: false
-    })
-    const track = screen.getVideoTracks().at(0)
-    if (peer !== current || track === undefined) {
-      screen.getTracks().forEach((t) => {
-        t.stop()
-      })
-      return
-    }
-    current.screen = screen
-    track.contentHint = 'detail'
+    // Paused from the start: the black picture, and no capture until resumed.
+    const track = current.paused
+      ? (current.black ??= blackPicture()).track
+      : await captureScreen(current)
+    if (track === undefined || peer !== current) return
     const transceiver = current.connection.addTransceiver(track, {
       direction: 'sendonly',
-      streams: [screen],
+      streams: [new MediaStream([track])],
       // A cap only: WebRTC's congestion control still lowers it on a weak link.
       sendEncodings: [{ maxBitrate }]
     })
     preferCodecs(transceiver)
+    current.sender = transceiver.sender
+    // A pause or resume that came while the capture started is applied now.
+    queuePause(current)
   } catch (error: unknown) {
     fail(current.sessionId, 'SCREEN_FAILED', error)
   }
 }
 
-function start(sessionId: string, maxBitrate: number): void {
+function start(sessionId: string, maxBitrate: number, paused: boolean): void {
   close()
   const connection = new RTCPeerConnection({ iceServers: ICE_SERVERS })
   const channel = connection.createDataChannel('voiceup', { ordered: true })
-  const current: Peer = { sessionId, connection, channel }
+  const current: Peer = { sessionId, connection, channel, paused, pausing: Promise.resolve() }
   peer = current
 
   connection.onicecandidate = ({ candidate }) => {
@@ -198,7 +307,12 @@ async function handleSignal(command: Extract<RemoteCommand, { kind: 'signal' }>)
 api.onCommand((command) => {
   switch (command.kind) {
     case 'start':
-      start(command.sessionId, command.maxBitrate)
+      start(command.sessionId, command.maxBitrate, command.paused)
+      return
+    case 'screen':
+      if (peer?.sessionId !== command.sessionId) return
+      peer.paused = command.paused
+      queuePause(peer)
       return
     case 'restartIce': {
       const current = peer

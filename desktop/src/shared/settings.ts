@@ -69,7 +69,9 @@ export const Settings = z.object({
         .nullable()
         .default(null),
       /** The screen's bitrate cap (S10.3); 1.5 Mbit/s from decision note S10.1. */
-      maxBitrateKbps: z.number().int().min(500).max(2500).multipleOf(250).default(1500)
+      maxBitrateKbps: z.number().int().min(500).max(2500).multipleOf(250).default(1500),
+      /** Pauses and resumes the screen on the phone (S10.4). Not Ctrl+Alt: that's AltGr on HR. */
+      pauseHotkey: z.string().min(1).max(64).default('Control+Shift+F12')
     })
     .prefault({}),
   logLevel: z.enum(['error', 'warn', 'info', 'debug']).default('info')

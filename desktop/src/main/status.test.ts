@@ -13,6 +13,7 @@ let showWindow: Mock
 let quit: Mock
 let pauseListening: Mock
 let restartToUpdate: Mock
+let pauseScreen: Mock
 
 function create(notifications = true): ClaudeStatus {
   return new ClaudeStatus({
@@ -23,6 +24,7 @@ function create(notifications = true): ClaudeStatus {
     quit,
     pauseListening,
     restartToUpdate,
+    pauseScreen,
     openSettings: () => undefined
   })
 }
@@ -54,6 +56,7 @@ beforeEach(() => {
   quit = vi.fn()
   pauseListening = vi.fn()
   restartToUpdate = vi.fn()
+  pauseScreen = vi.fn()
 })
 
 describe('showing a state', () => {
@@ -150,6 +153,19 @@ describe('the tray menu', () => {
     expect((tray().menu as MenuItem[])[0]?.label).toBe('Ready (listening paused)')
     status.setListeningPaused(false)
     expect(tray().tooltip).toBe('VoiceUp: Ready')
+  })
+
+  it('offers the screen pause only while the phone connection is on (S10.4)', () => {
+    const status = create()
+    status.show(statusView('idle', null))
+    expect(() => menuItem('Pause screen on phone')).toThrow()
+    status.setScreenShare('shared')
+    expect(menuItem('Pause screen on phone').checked).toBe(false)
+    menuItem('Pause screen on phone').click?.({ checked: true })
+    expect(pauseScreen).toHaveBeenCalledWith(true)
+    status.setScreenShare('paused')
+    expect(menuItem('Pause screen on phone').checked).toBe(true)
+    expect(tray().tooltip).toBe('VoiceUp: Ready, screen paused')
   })
 
   it('offers Show, Pause listening, Settings and Quit', () => {

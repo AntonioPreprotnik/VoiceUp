@@ -23,7 +23,8 @@ describe('defaultSettings', () => {
         enabled: false,
         serverUrl: 'ws://127.0.0.1:4000',
         pcId: null,
-        maxBitrateKbps: 1500
+        maxBitrateKbps: 1500,
+        pauseHotkey: 'Control+Shift+F12'
       },
       logLevel: 'info'
     })

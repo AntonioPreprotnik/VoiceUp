@@ -12,7 +12,12 @@ import {
   type SessionState
 } from '../../core/remote/session'
 import { RemoteChannelIn, RemoteReport, RemoteSignalOut } from '../../shared/ipc'
-import { Channels, type RemoteCommand, type RemoteView } from '../../shared/ipcChannels'
+import {
+  Channels,
+  type RemoteCommand,
+  type RemotePause,
+  type RemoteView
+} from '../../shared/ipcChannels'
 import type { RemoteClaudeState, Signal } from '../../shared/remote'
 import type { z } from 'zod'
 import type { Settings } from '../../shared/settings'
@@ -33,6 +38,10 @@ export interface RemoteOptions {
   readonly onClip: (clipId: string, samples: Float32Array) => string | null
   /** The phone cancelled a clip it already sent (S12.4). */
   readonly onCancel: (clipId: string) => void
+  /** Whether a new connection starts with the screen paused (S10.4). */
+  readonly screenPaused: () => boolean
+  /** For the settings screen. */
+  readonly pause: () => RemotePause
   /** Claude's state and queue length, as the phone sees them (S12.4). */
   readonly claudeState: () => {
     readonly state: z.infer<typeof RemoteClaudeState>
@@ -47,6 +56,8 @@ export interface Remote {
   send(message: Outgoing): void
   /** Sends Claude's state if it changed since the phone last heard it. */
   publishState(): void
+  /** A black picture instead of the screen, now and for the next connection (S10.4). */
+  setScreenPaused(paused: boolean): void
 }
 
 /** 128 random bits in unpadded base64url: 22 characters, as the server requires. */
@@ -68,7 +79,9 @@ export function createRemote({
   onChange,
   onClip,
   onCancel,
-  claudeState
+  claudeState,
+  screenPaused,
+  pause
 }: RemoteOptions): Remote {
   /** The state the phone last heard, so each connection starts with one and repeats are skipped. */
   let lastState: string | undefined
@@ -104,7 +117,8 @@ export function createRemote({
         command({
           kind: 'start',
           sessionId: effect.sessionId,
-          maxBitrate: store.current.remote.maxBitrateKbps * 1000
+          maxBitrate: store.current.remote.maxBitrateKbps * 1000,
+          paused: screenPaused()
         })
         return
       case 'restartIce':
@@ -285,6 +299,10 @@ export function createRemote({
   return {
     send,
     publishState,
+    setScreenPaused: (paused) => {
+      const { sessionId } = session
+      if (sessionId !== null) command({ kind: 'screen', sessionId, paused })
+    },
     view: () => {
       const { pcId, serverUrl, enabled } = store.current.remote
       const status: RemoteView['status'] = !enabled
@@ -296,7 +314,12 @@ export function createRemote({
             : signalingStatus === 'joined'
               ? 'waiting'
               : 'noServer'
-      return { pcId, phoneServerUrl: phoneServerUrl(serverUrl, addresses()), status }
+      return {
+        pcId,
+        phoneServerUrl: phoneServerUrl(serverUrl, addresses()),
+        status,
+        pause: pause()
+      }
     },
     copyPcId: () => {
       const { pcId } = store.current.remote

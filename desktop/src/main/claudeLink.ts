@@ -19,7 +19,7 @@ import type { Overlay } from './overlay'
 import { system32Path } from './pty/resolveClaude'
 import { schedule } from './schedule'
 import type { SettingsStore } from './settings/settingsStore'
-import { ClaudeStatus } from './status'
+import { ClaudeStatus, type ScreenShare } from './status'
 
 const QUEUE_PREVIEW_CHARS = 80
 
@@ -33,6 +33,8 @@ export interface ClaudeLinkOptions {
   readonly openSettings: () => void
   readonly pauseListening: (paused: boolean) => void
   readonly restartToUpdate: () => void
+  /** The tray's "Pause screen on phone" (S10.4). */
+  readonly pauseScreen: (paused: boolean) => void
   /** Writes to Claude's terminal. */
   readonly write: (data: string) => void
   readonly steps: ShutdownSteps
@@ -50,6 +52,8 @@ export interface ClaudeLink {
   readonly publishStatus: () => void
   readonly setNotifications: (on: boolean) => void
   readonly setListeningPaused: (paused: boolean) => void
+  /** The tray's screen item (S10.4). */
+  readonly setScreenShare: (screen: ScreenShare) => void
   /** The notice for the window's first trip to the tray. */
   readonly stillRunning: () => void
   /** The tray item and notice for a downloaded app update (S7.4). */
@@ -66,6 +70,7 @@ export function createClaudeLink({
   openSettings,
   pauseListening,
   restartToUpdate,
+  pauseScreen,
   write,
   steps,
   onClaudeState,
@@ -97,6 +102,7 @@ export function createClaudeLink({
     openSettings,
     pauseListening,
     restartToUpdate,
+    pauseScreen,
     quit: () => {
       app.quit()
     }
@@ -199,6 +205,9 @@ export function createClaudeLink({
     },
     setListeningPaused: (paused) => {
       claudeStatus.setListeningPaused(paused)
+    },
+    setScreenShare: (screen) => {
+      claudeStatus.setScreenShare(screen)
     },
     stillRunning: () => {
       claudeStatus.stillRunning()

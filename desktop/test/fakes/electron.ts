@@ -389,6 +389,9 @@ class FakeIpcMain extends EventEmitter {
 
 export const ipcMain = new FakeIpcMain()
 
+/** Emit 'lock-screen' or 'unlock-screen' to act as Windows. */
+export const powerMonitor = new EventEmitter()
+
 export const clipboard = {
   text: '',
   writeText(text: string): Promise<void> {
@@ -483,6 +486,7 @@ export function resetFakes(): void {
   fakeLog.reset()
   ipcMain.removeAllListeners()
   ipcMain.handlers.clear()
+  powerMonitor.removeAllListeners()
   utilityProcess.children = []
   clipboard.text = ''
   Menu.popups = []

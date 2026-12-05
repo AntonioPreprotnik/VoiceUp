@@ -19,8 +19,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.DefaultVideoEncoderFactory
+import org.webrtc.EglBase
 import org.webrtc.PeerConnection.PeerConnectionState
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.VideoTrack
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -33,12 +37,25 @@ class PhoneLink(
 ) {
     private val appContext = context.applicationContext
     private val http = OkHttpClient()
+
+    /** Shared by the decoder and the screen view, so frames stay on the GPU (S11.3 video). */
+    val egl: EglBase by lazy { EglBase.create() }
     private val factory: PeerConnectionFactory by lazy {
         PeerConnectionFactory.initialize(
             PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions(),
         )
-        PeerConnectionFactory.builder().createPeerConnectionFactory()
+        PeerConnectionFactory
+            .builder()
+            // Hardware H.264 where the phone has it, software otherwise (decision note S10.1).
+            .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+            // Required by the factory; the phone never sends video.
+            .setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, false, false))
+            .createPeerConnectionFactory()
     }
+    private val mutableVideo = MutableStateFlow<VideoTrack?>(null)
+
+    /** The PC's screen while connected (S11.3 video). */
+    val video: StateFlow<VideoTrack?> = mutableVideo.asStateFlow()
     private val random = SecureRandom()
     private val mutableStatus = MutableStateFlow(ConnectionStatus.NO_SERVER)
     val status: StateFlow<ConnectionStatus> = mutableStatus.asStateFlow()
@@ -118,7 +135,7 @@ class PhoneLink(
     ) {
         private val send: (LinkEvent) -> Unit = { events.trySend(it) }
         val policy = ConnectionPolicy(::newSessionId)
-        private val peer = PhonePeer(factory, send)
+        private val peer = PhonePeer(factory, send) { mutableVideo.value = it }
         private var socket: SignalingSocket? = connect()
         private var attempt = 0
         private var sinceHeartbeat = 0L

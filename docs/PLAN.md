@@ -650,6 +650,7 @@ Thirteen epics, 73 stories. E0–E7 make up v1.0 (desktop and Claude in Chrome);
 - AC: the app exports nothing that starts a session; a `voiceup://pair` link only opens this screen (S9.1).
 
 **[x] S11.3 Connect and view.** As a user, I want to watch my desktop.
+- Done 2026-12-05 for M8 (video): on Antonio's Honor 600 Pro, "Watch the PC screen" showed the PC's screen live in landscape, pinch-zoom and pan stayed on the phone, and a command spoken from the viewer reached Claude (manual test 9.12). `FLAG_SECURE` covers the whole app.
 - Done 2026-12-05 for M7 (connection and data channel; video waits for M8). On Antonio's Honor 600 Pro over home Wi-Fi: "Connected to your PC" about 4 s after Save, route host to host over UDP; back from the home screen, the data channel opened again 0.3 s after the app returned (manual test 9.5).
 
 - AC (M7, connection only, 2026-11-30): signaling client to the PC's server (OkHttp, `ws://` on the home network) and the `voiceup` data channel. Until it exists, `server/` serves a stand-in page at `/phone-test` in dev.
